@@ -134,7 +134,7 @@ const clock = new THREE.Clock(); const prompt = $('prompt');
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!termOpen) {
-    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 6.4 : keys.ControlLeft ? 1.7 : 3.6;
+    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 5.0 : keys.ControlLeft ? 1.7 : 3.6;
     const dir = new THREE.Vector3(s, 0, -f).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); if (dir.lengthSq() > 1) dir.normalize();
     if (keys.Space && grounded) { vy = 4.2; grounded = false; meP.op?.jump(); }   // real jump: 0.9 m apex, 0.86 s air time
     vy -= 9.81 * dt;

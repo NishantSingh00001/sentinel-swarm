@@ -34,6 +34,21 @@ for s, sg in (('L', 1), ('R', -1)):
             for sign in (1, -1):
                 r = Q(lat * sign, th); dv = r @ d - d
                 if dv.x * sg < 0: CURL[n] = Q((Rr[n].inverted() @ (lat * sign)), th); break
+
+import math as _m
+def _rotY(phi): return Q((0, 1, 0), phi)
+def keep_apart(Wt, n, sg):
+    """No adduction past the rest stance (+2 cm): the captured subject has a much narrower pelvis, so his legs would cross Jason's."""
+    rd = Rr[n] @ V((0, 1, 0)); xt = max(sg * (Wt @ V((0, 1, 0))).x, sg * rd.x + 0.02)
+    lo, hi = -0.6, 0.6
+    f = lambda ph: sg * ((_rotY(ph) @ Wt) @ V((0, 1, 0))).x - xt
+    if f(0.0) >= -1e-4: return Wt
+    for _ in range(30):
+        mid = (lo + hi) / 2
+        if f(mid) < 0: hi = mid
+        else: lo = mid
+    return _rotY((lo + hi) / 2) @ Wt
+ARM_ABD = 0.24
 def fk_solve(fr):
     """fr: mocap world deltas per mocap bone. Returns local basis quaternions for every bone."""
     q = {n: Q() for n in ORDER}; W = {}
@@ -52,6 +67,9 @@ def fk_solve(fr):
                 for c in chain: W.pop(c, None)
         if n in DRV and n not in SAME:
             Wt = fr[DRV[n]] @ (CORR.get(n, Q()) @ Rr[n]); Wp = world(p) if p else Q()
+            sgn = 1 if n.endswith('_L') else -1
+            if n.startswith(('femur', 'tibia')): Wt = keep_apart(Wt, n, sgn)
+            if n.startswith(('humerus', 'radius', 'capitate')): Wt = _rotY(-ARM_ABD * sgn) @ Wt
             q[n] = rel.inverted() @ Wp.inverted() @ Wt if p else Rr[n].inverted() @ Wt
         elif n in SAME: q[n] = q[SAME[n]].copy()
         W.pop(n, None)

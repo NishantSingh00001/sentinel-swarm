@@ -1,15 +1,15 @@
 {
  "Walk": {
   "duration": 1.1666666666666667,
-  "speed": 1.1342345859909477,
+  "speed": 1.1656589399127992,
   "frames": 36,
-  "closure_error_rad": 0.4020237279539429
+  "closure_error_rad": 0.4534531193467964
  },
  "Run": {
   "duration": 0.8,
-  "speed": 2.9218853342435507,
+  "speed": 2.9023138371979553,
   "frames": 25,
-  "closure_error_rad": 0.9289553942495392
+  "closure_error_rad": 0.9818310210703384
  },
  "Jump": {
   "duration": 1.866666666666667,

@@ -41,7 +41,7 @@ def prim(grp, bone, fn):
 FRONT = lambda c: c.y < 0
 # --- open short sleeve shirt: torso with front opening, sleeves to mid upper arm
 def shirt_keep(c):
-    if c.z > 1.56 or c.z < 0.90: return False
+    if c.z > 1.56 or c.z < 0.80: return False
     ax = abs(c.x)
     if ax < 0.20:
         return not (c.y < 0 and ax < 0.045 and c.z > 0.95 and c.z < 1.50)   # open front
