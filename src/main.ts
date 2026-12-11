@@ -30,10 +30,10 @@ function label(text: string, color: number) {
 
 /* ---- hub blockout: octagonal hall, five doors. Placeholder geometry, no Blender assets yet. ---- */
 const R = 14;
-scene.add(new THREE.HemisphereLight(0x6a8cff, 0x0a0e18, 0.55));
-const sun = new THREE.DirectionalLight(0xbfe3ff, 0.8); sun.position.set(6, 14, 4); sun.castShadow = preset.shadow; sun.shadow.mapSize.set(1024, 1024);
+scene.add(new THREE.HemisphereLight(0x8fb0ff, 0x1a2438, 1.5));
+const sun = new THREE.DirectionalLight(0xdff0ff, 2.2); sun.position.set(6, 14, 4); sun.castShadow = preset.shadow; sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18 }); scene.add(sun);
-const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 2, 64), new THREE.MeshStandardMaterial({ color: 0x0d1624, roughness: 0.35, metalness: 0.6 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 2, 64), new THREE.MeshStandardMaterial({ color: 0x16243a, roughness: 0.5, metalness: 0.3 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const grid = new THREE.GridHelper(R * 2, 28, 0x35e0ff, 0x16324a); (grid.material as THREE.Material).opacity = 0.35; (grid.material as THREE.Material).transparent = true; grid.position.y = 0.01; scene.add(grid);
 const wallMat = new THREE.MeshStandardMaterial({ color: 0x111c2c, roughness: 0.6, metalness: 0.4 });
 const doors: { id: string; pos: THREE.Vector3 }[] = [];
@@ -68,7 +68,7 @@ const mkAvatar = (c: number) => { const g = new THREE.Group(); const m = new THR
   const v = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 0.2), new THREE.MeshBasicMaterial({ color: 0x35e0ff })); v.position.set(0, 1.35, 0.3); g.add(v); return g; };
 let haveModel = false; try { await loadOperator(); haveModel = true; } catch { /* falls back to capsule */ }
 const mkPlayer = (c: number) => { if (!haveModel) return { g: mkAvatar(c), op: null as Operator | null }; const op = new Operator(c); return { g: op.root, op }; };
-const meP = mkPlayer(0x1b3a5c); const me = meP.g; scene.add(me);
+const meP = mkPlayer(0x3b78b8); const me = meP.g; scene.add(me);
 const keys: Record<string, boolean> = {}; let yaw = 0, pitch = 0.35, vy = 0, termOpen = false;
 addEventListener('keydown', (e) => { if (termOpen && e.key !== 'Escape') return; keys[e.code] = true; if (e.code === 'KeyE') interact(); if (e.key === 'Escape') closeTerm(); });
 addEventListener('keyup', (e) => (keys[e.code] = false));
@@ -83,7 +83,7 @@ function startLobby() {
   const ch = sb.channel('swarm:lobby', { config: { broadcast: { self: false }, private: true } });
   ch.on('broadcast', { event: 'pos' }, ({ payload }) => {
     if (!payload || payload.id === myId) return; let o = others.get(payload.id);
-    if (!o) { const pl = mkPlayer(0x6b2a55); o = { g: pl.g, op: pl.op, t: 0, x: 0, z: 0, ry: 0, v: 0 }; scene.add(o.g); others.set(payload.id, o); }
+    if (!o) { const pl = mkPlayer(0xb04a8a); o = { g: pl.g, op: pl.op, t: 0, x: 0, z: 0, ry: 0, v: 0 }; scene.add(o.g); others.set(payload.id, o); }
     o.x = +payload.x || 0; o.z = +payload.z || 0; o.ry = +payload.ry || 0; o.t = performance.now();
   }).subscribe((st) => { ok = st === 'SUBSCRIBED'; });
   setInterval(() => { if (!ok) return; const p = body.translation(); ch.send({ type: 'broadcast', event: 'pos', payload: { id: myId, x: p.x, z: p.z, ry: me.rotation.y } }); }, 100);
@@ -132,7 +132,7 @@ function frame() {
     meP.op?.update(dt, Math.hypot(m.x, m.z) / Math.max(dt, 1e-3), !!keys.ShiftLeft);
   }
   const p = body.translation(); me.position.set(p.x, p.y - 0.85, p.z);
-  const cd = 6; cam.position.set(p.x + Math.sin(yaw) * cd * Math.cos(pitch), p.y + 1 + Math.sin(pitch) * cd, p.z + Math.cos(yaw) * cd * Math.cos(pitch)); cam.lookAt(p.x, p.y + 0.8, p.z);
+  const cd = 5.2; cam.position.set(p.x + Math.sin(yaw) * cd * Math.cos(pitch), p.y + 1 + Math.sin(pitch) * cd, p.z + Math.cos(yaw) * cd * Math.cos(pitch)); cam.lookAt(p.x, p.y + 0.8, p.z);
   core.rotation.y += dt * 0.6;
   const near = doors.find((d) => Math.hypot(d.pos.x - p.x, d.pos.z - p.z) < 3.2); prompt.hidden = !near || termOpen; if (near) prompt.textContent = `[E] ${ROOMS[near.id].label}`;
   const now = performance.now(); others.forEach((o, k) => { const dx = (o.x - o.g.position.x) * 0.2, dz = (o.z - o.g.position.z) * 0.2; o.g.position.x += dx; o.g.position.z += dz; o.g.rotation.y = o.ry; o.op?.update(dt, Math.hypot(dx, dz) / Math.max(dt, 1e-3), false); if (now - o.t > 4000) { scene.remove(o.g); others.delete(k); } });
