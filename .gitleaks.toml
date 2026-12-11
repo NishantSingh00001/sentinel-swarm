@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Supabase publishable keys are public by design; access is enforced by RLS and the ss-api function."
+regexes = ['''sb_publishable_[A-Za-z0-9_-]+''']
