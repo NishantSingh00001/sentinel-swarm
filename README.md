@@ -6,7 +6,7 @@ Browser-based multiplayer 3D security training. Walk a hub, enter a room, find t
 | Piece | State |
 |---|---|
 | Core rooms, sandbox probes, validators, scoring | Done, 45 tests (`npm test`) |
-| Server (Supabase schema + `ss-api` edge function) | Deployed. Ghost Vault verified live end to end. Other four rooms verified by unit tests only, not clicked through in a browser |
+| Server (Supabase schema + `ss-api` edge function) | Deployed. All five rooms completed end to end on the live site (probe, exploit, fix, score) |
 | 3D hub (Three.js + Rapier, Blender props, Blender operator character, lobby presence, leaderboard) | Live. Walk cycle and physics checked in Chrome. Two-player sync not tested |
 | Spatial audio (WebAudio, HRTF panning, UI cues, `M` mutes) | Written, builds, not listened to |
 | Discord bot (`api/discord.ts`, `/swarm start`, `/swarm results`) | Code and signature/routing tests only. Not registered with Discord or deployed with `DISCORD_PUBLIC_KEY` |
