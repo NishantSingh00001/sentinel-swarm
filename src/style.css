@@ -7,7 +7,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 #toast{position:absolute;left:50%;top:14%;transform:translateX(-50%);padding:8px 14px;background:#07101add;border:1px solid var(--am);color:var(--am)}
 #board{position:absolute;right:14px;top:12px;min-width:190px;font-size:12px}
 #board div{display:flex;justify-content:space-between;gap:12px;padding:2px 0;border-bottom:1px solid #ffffff14}
-#term{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(640px,92vw);max-height:88vh;overflow:auto;padding:16px;background:linear-gradient(#050a12ee,#050a12ee),url(/bg/frame.jpg) center/cover;border:1px solid var(--cy);box-shadow:0 0 40px #35e0ff33}
+#term{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(640px,92vw);max-height:88vh;overflow:auto;padding:16px;background:linear-gradient(#050a12ee,#050a12ee),url(/models/frame.jpg) center/cover;border:1px solid var(--cy);box-shadow:0 0 40px #35e0ff33}
 #term .bar{display:flex;gap:10px;align-items:center}#term .bar b{color:var(--cy);font-size:16px}#term .bar span{color:var(--mg);flex:1}
 #term button{background:#0d1b2b;color:var(--ink);border:1px solid var(--cy);padding:6px 12px;cursor:pointer;margin:6px 0}
 #term button:hover{background:var(--cy);color:#001018}

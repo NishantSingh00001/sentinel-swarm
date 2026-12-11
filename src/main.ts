@@ -13,8 +13,8 @@ const PRESETS: Record<string, { pr: number; shadow: boolean }> = { low: { pr: 0.
 const preset = PRESETS[new URLSearchParams(location.search).get('q') || 'medium'] || PRESETS.medium;
 renderer.setPixelRatio(Math.min(devicePixelRatio, preset.pr)); renderer.shadowMap.enabled = preset.shadow;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070b12); scene.fog = new THREE.Fog(0x070b12, 30, 90);
-const cam = new THREE.PerspectiveCamera(65, 1, 0.1, 120);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070b12); scene.fog = new THREE.Fog(0x070b12, 40, 140);
+const cam = new THREE.PerspectiveCamera(65, 1, 0.1, 220);
 
 const ROOMS: Record<string, { label: string; color: number }> = {
   'ghost-vault': { label: 'GHOST VAULT', color: 0x35e0ff }, 'access-breach': { label: 'ACCESS BREACH', color: 0xff3d8b },
@@ -34,8 +34,8 @@ const R = 14;
 scene.add(new THREE.HemisphereLight(0x8fb0ff, 0x1a2438, 1.5));
 const sun = new THREE.DirectionalLight(0xdff0ff, 2.2); sun.position.set(6, 14, 4); sun.castShadow = preset.shadow; sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18 }); scene.add(sun);
-const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 2, 64), new THREE.MeshStandardMaterial({ color: 0x16243a, roughness: 0.5, metalness: 0.3 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-const grid = new THREE.GridHelper(R * 2, 28, 0x35e0ff, 0x16324a); (grid.material as THREE.Material).opacity = 0.35; (grid.material as THREE.Material).transparent = true; grid.position.y = 0.01; scene.add(grid);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 2, 64), new THREE.MeshStandardMaterial({ color: 0x16243a, roughness: 0.5, metalness: 0.3 })); floor.visible = false;
+const grid = new THREE.GridHelper(R * 2, 28, 0x35e0ff, 0x16324a); (grid.material as THREE.Material).opacity = 0.35; (grid.material as THREE.Material).transparent = true; grid.visible = false;
 const wallMat = new THREE.MeshStandardMaterial({ color: 0x111c2c, roughness: 0.6, metalness: 0.4 });
 const doors: { id: string; pos: THREE.Vector3 }[] = [];
 const world = await (async () => { await RAPIER.init(); return new RAPIER.World({ x: 0, y: -20, z: 0 }); })();
@@ -50,6 +50,13 @@ ROOM_IDS.forEach((id, i) => {
   const pl = new THREE.PointLight(info.color, LIVE.has(id) ? 18 : 3, 9); pl.position.set(cx * 0.8, 2.6, cz * 0.8); scene.add(pl);
   doors.push({ id, pos: new THREE.Vector3(cx * 0.9, 0, cz * 0.9) });
 });
+try { // modelled hall from tools/blender/build_env.py (walls, windows, ceiling ring lights, workstations, racks, props)
+  const envm = (await new GLTFLoader().loadAsync('/models/env.glb')).scene;
+  envm.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.receiveShadow = true; const mt = m.material as THREE.MeshStandardMaterial; if (mt.emissiveMap || mt.emissiveIntensity > 0) { mt.toneMapped = false; } if (mt.name.startsWith('view')) { mt.fog = false; } });
+  scene.add(envm);
+  const rl = (c: number, r: number, y: number, i: number) => { const l = new THREE.PointLight(c, i, 40, 1.6); l.position.set(0, y, 0); scene.add(l); };
+  rl(0xcfeaff, 0, 12, 260); rl(0xff8a2a, 0, 6, 90);
+} catch (e) { console.warn('env.glb failed', e); }
 try {
   const hub = (await new GLTFLoader().loadAsync('/models/hub.glb')).scene;
   hub.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.castShadow = m.receiveShadow = true;
@@ -58,12 +65,6 @@ try {
     m.material = new THREE.MeshStandardMaterial({ vertexColors: !glow, color: glow ? c : 0xffffff, emissive: glow ? c : 0x000000, emissiveIntensity: glow ? 1.6 : 0, roughness: 0.55, metalness: 0.35 }); });
   scene.add(hub);
 } catch { /* blockout stays */ }
-/* ---- backdrop: four art panels on a cylinder around the hub (Blender-upscaled, see tools/blender/upscale_bg.py) ---- */
-{ const R = 64, H = (R * Math.PI / 2) * 941 / 1672 * 1.3, tl = new THREE.TextureLoader();
-  ['hangar', 'cityops', 'industrial', 'alien'].forEach((n, i) => {
-    const t = tl.load(`/bg/${n}.jpg`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-    const g = new THREE.CylinderGeometry(R, R, H, 24, 1, true, i * Math.PI / 2 + Math.PI / 4, Math.PI / 2);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, toneMapped: false })); m.position.y = H * 0.5 - 7; scene.add(m); }); }
 const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 1), new THREE.MeshStandardMaterial({ color: 0x35e0ff, emissive: 0x35e0ff, emissiveIntensity: 0.8, wireframe: true })); core.position.y = 2.2; scene.add(core);
 
 /* ---- player: Rapier kinematic character controller; simple capsule avatar ---- */
