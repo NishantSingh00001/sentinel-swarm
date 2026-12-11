@@ -67,13 +67,14 @@ addEventListener('mousemove', (e) => { if (document.pointerLockElement === canva
 const others = new Map<string, { g: THREE.Group; t: number; x: number; z: number; ry: number }>();
 let myId = '', myName = '';
 function startLobby() {
+  let ok = false;
   const ch = sb.channel('swarm:lobby', { config: { broadcast: { self: false }, private: true } });
   ch.on('broadcast', { event: 'pos' }, ({ payload }) => {
     if (!payload || payload.id === myId) return; let o = others.get(payload.id);
     if (!o) { o = { g: mkAvatar(0x7a2b57), t: 0, x: 0, z: 0, ry: 0 }; scene.add(o.g); others.set(payload.id, o); }
     o.x = +payload.x || 0; o.z = +payload.z || 0; o.ry = +payload.ry || 0; o.t = performance.now();
-  }).subscribe();
-  setInterval(() => { const p = body.translation(); ch.send({ type: 'broadcast', event: 'pos', payload: { id: myId, x: p.x, z: p.z, ry: me.rotation.y } }); }, 100);
+  }).subscribe((st) => { ok = st === 'SUBSCRIBED'; });
+  setInterval(() => { if (!ok) return; const p = body.translation(); ch.send({ type: 'broadcast', event: 'pos', payload: { id: myId, x: p.x, z: p.z, ry: me.rotation.y } }); }, 100);
 }
 
 /* ---- challenge terminal ---- */
