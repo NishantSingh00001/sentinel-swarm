@@ -65,12 +65,29 @@ try {
     m.material = new THREE.MeshStandardMaterial({ vertexColors: !glow, color: glow ? c : 0xffffff, emissive: glow ? c : 0x000000, emissiveIntensity: glow ? 1.6 : 0, roughness: 0.55, metalness: 0.35 }); });
   scene.add(hub);
 } catch { /* blockout stays */ }
+/* ---- traversal test rig: stairs, a climbable ramp and a too-steep ramp, with Rapier colliders that match the visuals ---- */
+{
+  const g = new THREE.Group(), a = (162 / 180) * Math.PI, cx = Math.cos(a) * 7.5, cz = Math.sin(a) * 7.5; g.position.set(cx, 0, cz); g.rotation.y = Math.atan2(-cx, -cz) + Math.PI; scene.add(g);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x1b2638, roughness: 0.45, metalness: 0.55 }), edge = new THREE.MeshStandardMaterial({ color: 0x35e0ff, emissive: 0x35e0ff, emissiveIntensity: 1.4 });
+  const q = new THREE.Quaternion();
+  const add = (sx: number, sy: number, sz: number, x: number, y: number, z: number, rz = 0, trim = true) => {
+    const me = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat); me.position.set(x, y, z); me.rotation.z = rz; me.castShadow = me.receiveShadow = true; g.add(me);
+    if (trim) { const t = new THREE.Mesh(new THREE.BoxGeometry(sx, 0.03, 0.05), edge); t.position.set(0, sy / 2, sz / 2); me.add(t); }
+    g.updateMatrixWorld(true); const wp = new THREE.Vector3(), wq = new THREE.Quaternion(); me.getWorldPosition(wp); me.getWorldQuaternion(wq);
+    world.createCollider(RAPIER.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2).setTranslation(wp.x, wp.y, wp.z).setRotation(wq as any)); return me;
+  };
+  add(4, 1.0, 3, 0, 0.5, 0);                                              // platform, top at 1.0 m
+  for (let i = 0; i < 4; i++) add(2.2, 0.2 * (i + 1), 0.4, 0, 0.1 * (i + 1), 1.7 + 0.4 * (3 - i) * 1);   // four 0.2 m risers, 0.4 m treads
+  const th = (20 * Math.PI) / 180, L = Math.hypot(2.75, 1.0); add(L, 0.2, 2.2, -(2 + 1.375) - 0.0, 0.5 - 0.1 * Math.cos(th), 0, th, false);   // 20 degree ramp, climbable
+  const th2 = (58 * Math.PI) / 180, L2 = Math.hypot(0.62, 1.0); add(L2, 0.2, 2.2, 2 + 0.31 + 0.0, 0.5 - 0.1 * Math.cos(th2), 0, -th2, false);   // 58 degree ramp, should not be climbable
+  q.identity();
+}
 const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 1), new THREE.MeshStandardMaterial({ color: 0x35e0ff, emissive: 0x35e0ff, emissiveIntensity: 0.8, wireframe: true })); core.position.y = 2.2; scene.add(core);
 
 /* ---- player: Rapier kinematic character controller; simple capsule avatar ---- */
 const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 1, 0));
 const col = world.createCollider(RAPIER.ColliderDesc.capsule(0.5, 0.35), body);
-const kcc = world.createCharacterController(0.02); kcc.enableAutostep(0.4, 0.2, true); kcc.enableSnapToGround(0.3);
+const kcc = world.createCharacterController(0.02); kcc.enableAutostep(0.4, 0.2, true); kcc.enableSnapToGround(0.3); kcc.setMaxSlopeClimbAngle((45 * Math.PI) / 180); kcc.setMinSlopeSlideAngle((50 * Math.PI) / 180);
 const mkAvatar = (c: number) => { const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 });
   const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 1, 6, 12), m); b.position.y = 0.85; b.castShadow = true; g.add(b);
   const v = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 0.2), new THREE.MeshBasicMaterial({ color: 0x35e0ff })); v.position.set(0, 1.35, 0.3); g.add(v); return g; };

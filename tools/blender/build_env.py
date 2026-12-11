@@ -143,6 +143,31 @@ for k in range(9):
 for i in range(8):
     a = math.radians(45 * i); c = at(RW - 0.3, a); box(f'col{i}', (1.6, 1.6, WH), STEEL, V((c.x, c.y, WH / 2)), face_center(c.x, c.y), 0.12)
     box(f'col_led{i}', (0.12, 0.05, WH - 2), CYAN, V((c.x - math.cos(a) * 0.85, c.y + math.sin(a) * 0.85, WH / 2)), face_center(c.x, c.y))
+# ---- baked lighting: Cycles renders the real light (ceiling rings, inlays, window views, LED strips) onto the floor and ceiling; the game shows it as emissive light on top of the glossy PBR
+def bake_light(obj_name, size, samples, strength):
+    ob = bpy.data.objects[obj_name]; m = ob.data.materials[0]; nt = m.node_tree; b = nt.nodes['Principled BSDF']
+    me = ob.data; [me.uv_layers.remove(me.uv_layers[0]) for _ in range(len(me.uv_layers))]; ul = me.uv_layers.new(name='UVMap')
+    for p in me.polygons:
+        for li in p.loop_indices: v = me.vertices[me.loops[li].vertex_index].co; ul.data[li].uv = (v.x / (2 * 26.2) + 0.5, v.y / (2 * 26.2) + 0.5) if p.normal.z > 0.5 else (0.0005, 0.0005)   # only the top face gets the map; the underside would overwrite it   # planar top-down, floor material has no tiling texture
+    img = bpy.data.images.new(obj_name + '_light', size, size); tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = img; nt.nodes.active = tn
+    met = b.inputs['Metallic'].default_value; b.inputs['Metallic'].default_value = 0.0; b.inputs['Base Color'].default_value = (1, 1, 1, 1)   # diffuse bake of a metal is black; bake pure irradiance
+    for o in bpy.data.objects: o.select_set(False)
+    ob.select_set(True); bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=4, use_clear=True)
+    img.filepath_raw = os.path.join(HERE, '..', 'bg_src', obj_name + '_light.png'); img.file_format = 'PNG'; img.save()
+    b.inputs['Metallic'].default_value = met; b.inputs['Base Color'].default_value = (0.03, 0.04, 0.055, 1)
+    nt.links.new(tn.outputs['Color'], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = strength
+sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = int(os.environ.get('BAKE_SAMPLES', '48')); sc.cycles.use_denoising = True
+w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.03, 0.05, 0.09, 1); w.node_tree.nodes['Background'].inputs['Strength'].default_value = float(os.environ.get('WORLD', '0.08'))
+for ang in range(0, 360, 90):                                 # soft ceiling panel lights
+    c = at(9.0, math.radians(ang + 45)); bpy.ops.object.light_add(type='AREA', location=(c.x, c.y, WH - 1.0)); L = bpy.context.object; L.data.energy = float(os.environ.get('LIGHT', '2500')); L.data.size = 4; L.data.color = (0.8, 0.9, 1.0)
+if os.environ.get('SKIP_BAKE') != '1':
+    for m_ in bpy.data.materials:                             # the 124 m wide view planes would flood the floor with flat light; dim them while baking, restore after
+        if m_.name.startswith(('view', 'scr')): m_.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 0.08
+    bake_light('floor', int(os.environ.get('BAKE_SIZE', '1024')), sc.cycles.samples, 0.85)
+for m_ in bpy.data.materials:
+    if m_.name.startswith(('view', 'scr')): m_.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 1.0
+for o in [o for o in bpy.data.objects if o.type == 'LIGHT']: bpy.data.objects.remove(o)
 bpy.ops.object.select_all(action='SELECT')
 out = os.path.join(HERE, '..', '..', 'public', 'models', 'env.glb')
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_image_format='JPEG', export_jpeg_quality=85, export_materials='EXPORT', export_yup=True, export_apply=True)
