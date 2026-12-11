@@ -10,8 +10,10 @@ Browser-based multiplayer 3D security training. Walk a hub, enter a room, find t
 | 3D hub (Three.js + Rapier, Blender props, Jason character with CMU mocap walk/run/jump, lobby presence, leaderboard) | Live. Movement, sprint and jump checked in Chrome. Two-player sync not tested |
 | Spatial audio (WebAudio, HRTF panning, UI cues, `M` mutes) | Written, builds, not listened to |
 | Discord bot (`api/discord.ts`, `/swarm start`, `/swarm results`) | Code and signature/routing tests only. Not registered with Discord or deployed with `DISCORD_PUBLIC_KEY` |
-| Character quality | Free CC0 MakeHuman base, clothing and accessories built in Blender with procedural palm/tank/cargo textures. No sculpt, no hair cards, no face rig, no finger rig, no LODs. Not photoreal. Tattoo is vertex-colour speckle, not a design |
-| Animation | Real CMU mocap (BVH) retargeted by `tools/blender/retarget.py`: walk, run, jump, idle. No crouch/turn/sprint clips. Run clip travels 2.8 m/s, so sprint plays it faster (cadence scaled, small residual slide). Mocap: CMU Graphics Lab, free for any use, credit given |
+| Character quality | Free CC0 MakeHuman base, Blender-built clothes and accessories, procedural textures. No sculpt, no hair cards, no face rig. Not photoreal |
+| Skeleton | 206 bones in the anatomical count (skull parts, ossicles, hyoid, 24 vertebrae, sacrum, coccyx, 24 ribs, sternum, shoulder girdle, every carpal, metacarpal, tarsal, metatarsal and phalanx), skin weights derived from region weights. Kinematic only: no ligament or muscle physics; joint limits live in the .blend (glTF cannot carry constraints) |
+| Muscles | Anatomical relief baked into the body, plus 16 activation-driven morph targets (biceps, triceps, quads, hamstrings, calves, deltoids, glutes, core, chest, back) driven in game by joint angles, load and speed. This is a procedural model, not a finite-element muscle simulation |
+| Animation and physics | Real CMU mocap (walk, run, jump, idle) retargeted by `tools/blender/retarget206.py`. In game: 9.81 m/s2 gravity, 0.9 m jump, finite ground acceleration, air momentum, forward lean, landing absorption. Run clip is 2.9 m/s so sprint plays it faster (residual foot slide). No crouch/turn clips |
 | Graphics presets | `?q=low|medium|high|ultra` change pixel ratio and shadows only |
 
 ## Run

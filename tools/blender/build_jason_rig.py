@@ -19,7 +19,16 @@ for sd in 'LR':
 for n in ('root','spine01','spine02','spine03','spine04','spine05','neck01','neck02','neck03','head'):
     LM[n+'h']=bp(n,'head'); LM[n+'t']=bp(n,'tail')
 for n,v in LM.items(): print(n,[round(c,3) for c in v])
+for bn in SK['bones']:
+    for e in ('head','tail'): LM['sk:'+bn+':'+e]=bp(bn,e)
 import pickle; pickle.dump({k:tuple(v) for k,v in LM.items()},open('/tmp/bl/lm_j.pkl','wb'))
+# static muscle relief on the skin (before clothes are built from it)
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import muscles
+me=o.data; me.calc_normals() if hasattr(me,'calc_normals') else None
+for v in me.vertices:
+    d=sum(muscles.disp(v.co,v.normal,nm,sd,False) for nm in muscles.DEFS[1] for sd in ((1,) if v.co.x>=0 else (-1,)))
+    v.co=v.co+v.normal*d
+me.update()
 # armature
 GB=[('Hips',None,LM['rooth'],LM['spine01h']),('Spine','Hips',LM['spine01h'],LM['spine03h']),('Chest','Spine',LM['spine03h'],LM['neck01h']),('Neck','Chest',LM['neck01h'],LM['headh']),('Head','Neck',LM['headh'],LM['headt'])]
 for sd in 'LR':

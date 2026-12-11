@@ -79,7 +79,7 @@ const mkPlayer = (c: number) => { if (!haveModel) return { g: mkAvatar(c), op: n
 const meP = mkPlayer(0xffffff); const me = meP.g; scene.add(me);
 const snd = new Sound(); const wake = () => snd.start(doors.map((d, i) => ({ pos: d.pos, freq: 55 * Math.pow(1.26, i) })));
 addEventListener('pointerdown', wake, { once: true }); addEventListener('keydown', wake, { once: true });
-const keys: Record<string, boolean> = {}; let yaw = 0, pitch = 0.35, vy = 0, termOpen = false, grounded = true;
+const keys: Record<string, boolean> = {}; let yaw = 0, pitch = 0.35, vy = 0, termOpen = false, grounded = true, land = 0; const vel = { x: 0, z: 0 };
 addEventListener('keydown', (e) => { if (termOpen && e.key !== 'Escape') return; keys[e.code] = true; if (e.code === 'KeyE') interact(); if (e.code === 'KeyM') toast(snd.toggle() ? 'Sound off' : 'Sound on'); if (e.key === 'Escape') closeTerm(); });
 addEventListener('keyup', (e) => (keys[e.code] = false));
 canvas.addEventListener('click', () => { if (!termOpen) canvas.requestPointerLock?.(); });
@@ -134,16 +134,19 @@ const clock = new THREE.Clock(); const prompt = $('prompt');
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!termOpen) {
-    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 6.4 : 3.8;
+    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 6.4 : keys.ControlLeft ? 1.7 : 3.6;
     const dir = new THREE.Vector3(s, 0, -f).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); if (dir.lengthSq() > 1) dir.normalize();
-    if (keys.Space && grounded) { vy = 7.6; grounded = false; meP.op?.jump(); }
-    vy -= 20 * dt; const want = { x: dir.x * sp * dt, y: vy * dt, z: dir.z * sp * dt };
-    kcc.computeColliderMovement(col, want); const m = kcc.computedMovement(); grounded = kcc.computedGrounded(); if (grounded && vy < 0) vy = 0;
+    if (keys.Space && grounded) { vy = 4.2; grounded = false; meP.op?.jump(); }   // real jump: 0.9 m apex, 0.86 s air time
+    vy -= 9.81 * dt;
+    const ax = (grounded ? 22 : 3) * dt, tx = dir.x * sp, tz = dir.z * sp; const dvx = tx - vel.x, dvz = tz - vel.z, dl = Math.hypot(dvx, dvz);   // finite acceleration, momentum in the air
+    if (dl > 1e-6) { const k = Math.min(1, ax / dl); vel.x += dvx * k; vel.z += dvz * k; }
+    const want = { x: vel.x * dt, y: vy * dt, z: vel.z * dt };
+    kcc.computeColliderMovement(col, want); const m = kcc.computedMovement(); const was = grounded; grounded = kcc.computedGrounded(); if (grounded && vy < -1) land = Math.min(0.22, -vy * 0.035); if (grounded && vy < 0) vy = 0;
     const p = body.translation(); body.setNextKinematicTranslation({ x: p.x + m.x, y: p.y + m.y, z: p.z + m.z }); world.step();
-    if (dir.lengthSq() > 0.01) me.rotation.y = Math.atan2(dir.x, dir.z);
-    meP.op?.update(dt, Math.hypot(m.x, m.z) / Math.max(dt, 1e-3), !!keys.ShiftLeft, grounded);
+    if (Math.hypot(vel.x, vel.z) > 0.4) me.rotation.y = Math.atan2(vel.x, vel.z); me.rotation.order = 'YXZ'; const fa = (tx * Math.sin(me.rotation.y) + tz * Math.cos(me.rotation.y) - (vel.x * Math.sin(me.rotation.y) + vel.z * Math.cos(me.rotation.y))); me.rotation.x += ((grounded ? Math.max(-0.12, Math.min(0.2, fa * 0.03 + Math.hypot(vel.x, vel.z) * 0.012)) : 0.04) - me.rotation.x) * Math.min(1, 8 * dt); land *= Math.max(0, 1 - 8 * dt);
+    meP.op?.update(dt, Math.hypot(vel.x, vel.z), !!keys.ShiftLeft, grounded);
   }
-  const p = body.translation(); me.position.set(p.x, p.y - 0.85, p.z);
+  const p = body.translation(); me.position.set(p.x, p.y - 0.85 - land, p.z);
   const cd = 5.2; cam.position.set(p.x + Math.sin(yaw) * cd * Math.cos(pitch), p.y + 1 + Math.sin(pitch) * cd, p.z + Math.cos(yaw) * cd * Math.cos(pitch)); cam.lookAt(p.x, p.y + 0.8, p.z);
   core.rotation.y += dt * 0.6; snd.listen(cam.position, yaw);
   const near = doors.find((d) => Math.hypot(d.pos.x - p.x, d.pos.z - p.z) < 3.2); prompt.hidden = !near || termOpen; if (near) prompt.textContent = `[E] ${ROOMS[near.id].label}`;
