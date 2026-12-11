@@ -13,6 +13,12 @@ Rr = {n: (arm.matrix_world @ arm.data.bones[n].matrix_local).to_quaternion() for
 PAR = {n: (arm.data.bones[n].parent.name if arm.data.bones[n].parent else None) for n in ORDER}
 OURS_HIPS_Z = arm.data.bones['Hips'].head_local.z
 CLIPS = {}
+# our rig rests in an A-pose, the CMU capture in a T-pose: lift each arm chain to horizontal before applying the capture delta
+CORR = {}
+for sd in 'LR':
+    b = arm.data.bones['Arm' + sd]; v = (arm.matrix_world.to_3x3() @ (b.tail_local - b.head_local)).normalized()
+    hor = V((1 if v.x > 0 else -1, 0, 0)); c = v.rotation_difference(hor)
+    for n in ('Arm', 'Fore', 'Hand'): CORR[n + sd] = c
 
 def load(path):
     before = set(bpy.data.objects)
@@ -32,7 +38,7 @@ def sample(bvh, step=4):
 def pose_q(fr):
     W, q = {}, {}
     for n in ORDER:
-        W[n] = fr[n] @ Rr[n]
+        W[n] = fr[n] @ (CORR.get(n, Q()) @ Rr[n])
         if PAR[n] is None: q[n] = Rr[n].inverted() @ W[n]
         else:
             rel = Rr[PAR[n]].inverted() @ Rr[n]; q[n] = rel.inverted() @ W[PAR[n]].inverted() @ W[n]
