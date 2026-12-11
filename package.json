@@ -1,0 +1,27 @@
+{
+  "name": "sentinel-swarm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser-based multiplayer 3D cybersecurity training game built on Warden's five vibe-code checks.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}
