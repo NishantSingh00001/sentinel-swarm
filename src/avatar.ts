@@ -21,26 +21,25 @@ export class Operator {
     m.traverse((o) => { const me = o as THREE.SkinnedMesh; if (me.isMesh) { me.castShadow = true; me.frustumCulled = false; if (me.name === 'cap' && tint !== 0xffffff) { const mt = (me.material as THREE.MeshStandardMaterial).clone(); mt.color.setHex(tint); me.material = mt; } } });
     m.traverse((o) => { if ((o as THREE.Bone).isBone) this.bones[o.name] = o; const me = o as THREE.Mesh; if (me.isMesh && me.morphTargetDictionary) this.meshes.push(me); });
     this.mixer = new THREE.AnimationMixer(m);
-    for (const c of clips) { const n = c.name.replace(/\.\d+$/, ''); const act = this.mixer.clipAction(c); act.setEffectiveWeight(n === 'Idle' ? 1 : 0); act.play(); this.a[n] = act; }
-    this.a.Jump.stop(); this.a.Jump.setLoop(THREE.LoopOnce, 1); this.a.Jump.clampWhenFinished = true;
+    for (const c of clips) { const n = c.name.replace(/\.\d+$/, ''); if (n !== 'Idle') continue; const act = this.mixer.clipAction(c); act.play(); this.a[n] = act; }
+    this.gait = new Gait(m, this.bones, (this.root as THREE.Object3D));
   }
-  jump() { const j = this.a.Jump; j.reset(); j.time = Math.max(0, meta.Jump.takeoff - 0.12); j.timeScale = 0.85; j.setEffectiveWeight(1); j.fadeIn(0.06).play(); this.airborne = true; }
-  update(dt: number, speed: number, _running: boolean, grounded = true) {
-    this.speed += (speed - this.speed) * Math.min(1, 12 * dt);
-    const s = this.speed, w = Math.min(1, s / 0.6);                       // idle to moving
-    const r = Math.min(1, Math.max(0, (s - 1.6) / 1.6));                  // walk to run blend between 1.6 and 3.2 m/s
-    if (this.airborne && grounded && this.a.Jump.time > meta.Jump.land - 0.15) { this.airborne = false; this.a.Jump.fadeOut(0.15); }
-    else if (this.airborne && !this.a.Jump.isRunning()) { this.airborne = false; this.a.Jump.fadeOut(0.1); }
-    const k = this.airborne ? 0.15 : 1;
-    this.a.Idle.setEffectiveWeight((1 - w) * k);
-    this.a.Walk.setEffectiveWeight(w * (1 - r) * k); this.a.Run.setEffectiveWeight(w * r * k);
-    this.a.Walk.timeScale = Math.min(1.5, Math.max(0.3, s / meta.Walk.speed)); this.a.Run.timeScale = Math.min(1.7, Math.max(0.6, s / meta.Run.speed));
-    this.mixer.update(dt); this.muscles(dt, grounded);
+  private gait!: Gait; private prevS = 0; private landT = 9; private lastVy = 0; private wasGrounded = true;
+  jump() { this.airborne = true; }
+  update(dt: number, speed: number, _running: boolean, grounded = true, vy = 0) {
+    dt = Math.min(dt, 0.05); this.speed += (speed - this.speed) * Math.min(1, 12 * dt);
+    const acc = (speed - this.prevS) / Math.max(dt, 1e-3); this.prevS = speed;
+    if (grounded && !this.wasGrounded) { this.landT = 0; this.impact = Math.max(0, -this.lastVy); }
+    this.wasGrounded = grounded; this.lastVy = vy; this.landT += dt; if (grounded) this.airborne = false;
+    this.mixer.update(dt);
+    this.gait.pose(dt, { speed, acc, grounded, vy, landT: this.landT, landDur: 0.35, impact: this.impact });
+    this.muscles(dt, grounded);
   }
+  private impact = 0;
   /** Muscle activation from joint mechanics (flexion angles, load, speed) drives the muscle morph targets; smoothed like real activation. */
   private ang(n: string) { const b = this.bones[n]; return b ? 2 * Math.acos(Math.min(1, Math.abs(b.quaternion.w))) : 0; }
   private muscles(dt: number, grounded: boolean) {
-    const v = Math.min(1, this.speed / 6.4), load = grounded ? 1 : 0.35, c = (x: number) => Math.max(0, Math.min(1, x));
+    const v = Math.min(1, this.speed / 5.0), load = grounded ? 1 : 0.35, c = (x: number) => Math.max(0, Math.min(1, x));
     const t: Record<string, number> = { m_glute: c(0.15 + v * 0.7 + (this.airborne ? 0.4 : 0)), m_core: c(0.2 + v * 0.7), m_back: c(0.2 + v * 0.6), m_chest: 0 };
     for (const s of ['L', 'R']) {
       const elbow = c(this.ang('radius_' + s) / 2.4), knee = c(this.ang('tibia_' + s) / 1.8), ank = c(this.ang('talus_' + s) / 0.8), arm = c(this.ang('humerus_' + s) / 1.1);
@@ -50,5 +49,106 @@ export class Operator {
     const k = Math.min(1, 14 * dt);
     for (const n in t) { const a = (this.act[n] ??= 0); this.act[n] = a + (t[n] - a) * k; }
     for (const me of this.meshes) for (const n in this.act) { const i = me.morphTargetDictionary![n]; if (i !== undefined) me.morphTargetInfluences![i] = this.act[n]; }
+  }
+}
+
+
+/** Procedural gait, ported from the Quorum break-room walker. Gait phase advances with distance travelled so the planted foot moves back at exactly
+ *  body speed (no sliding); legs are two-bone IK onto the floor; the pelvis height follows from leg reach; the torso leans with acceleration and speed with hips and
+ *  shoulders counter-rotating; arms swing opposite the legs. It writes world-space deltas from the rest pose onto the driver bones of the 206-bone skeleton. */
+const CFG = { strideBase: 1.5, strideGain: 0.30, dutyBase: 0.64, dutyGain: 0.045, liftBase: 0.03, liftGain: 0.02, leanAccel: 0.012, leanSpeed: 0.022, leanMax: 0.4, hipsRate: 16, blendRate: 10 };
+const sat = (x: number, a: number, b: number) => Math.max(0, Math.min(1, (x - a) / (b - a))), sm = (t: number) => t * t * (3 - 2 * t), mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+interface GaitState { speed: number; acc: number; grounded: boolean; vy: number; landT: number; landDur: number; impact: number }
+class Gait {
+  private Q0: Record<string, THREE.Quaternion> = {}; private P0: Record<string, THREE.Vector3> = {}; private want: Record<string, THREE.Quaternion> = {};
+  private order: string[] = []; private mq = new THREE.Quaternion(); private mInv = new THREE.Matrix4();
+  private S = { ph: 0, s: 0, gw: 0, air: 0, lean: 0, hipY: 0, sway: 0, t: 0, crouch: 0 };
+  private leg: { sd: string; i: number; hip: THREE.Vector3; a: number; b: number; dirT: THREE.Vector3; dirS: THREE.Vector3; ay: number; lx: number }[] = [];
+  private LONG = ''; private rootPos = new THREE.Vector3(); private rootLocal = new THREE.Vector3(); private Lt = 0;
+  constructor(private m: THREE.Object3D, private b: Record<string, THREE.Object3D>, _r: THREE.Object3D) {
+    const ch = (arr: string[]) => arr.filter((n) => b[n]);
+    this.order = ch(['sacrum', ...[5, 4, 3, 2, 1].map((i) => 'vert_L' + i), ...[12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((i) => 'vert_T' + i), 'clavicle_L', 'clavicle_R',
+      ...[7, 6, 5, 4, 3, 2, 1].map((i) => 'vert_C' + i), 'frontal']);
+    for (const s of ['L', 'R']) this.order.push(...ch(['humerus_' + s, 'radius_' + s, 'capitate_' + s, 'femur_' + s, 'tibia_' + s, 'talus_' + s]));
+    m.updateMatrixWorld(true); this.capture();
+    for (const [i, sd] of ['L', 'R'].entries()) {
+      const th = this.P0['femur_' + sd], sh = this.P0['tibia_' + sd], ft = this.P0['talus_' + sd];
+      this.leg.push({ sd, i, hip: th.clone(), a: th.distanceTo(sh), b: sh.distanceTo(ft), dirT: sh.clone().sub(th).normalize(), dirS: ft.clone().sub(sh).normalize(), ay: ft.y, lx: ft.x });
+    }
+    this.Lt = this.leg[0].a + this.leg[0].b; this.S.hipY = this.P0.sacrum.y;
+    this.rootLocal.copy(this.b.sacrum.position);
+  }
+  private capture() {
+    const q = new THREE.Quaternion(), p = new THREE.Vector3(); this.m.getWorldQuaternion(this.mq); const inv = this.mq.clone().invert(); this.mInv.copy(this.m.matrixWorld).invert();
+    for (const n of this.order) { const o = this.b[n]; o.getWorldQuaternion(q); this.Q0[n] = inv.clone().multiply(q); o.getWorldPosition(p); this.P0[n] = p.clone().applyMatrix4(this.mInv); }
+  }
+  private rot(n: string, x = 0, y = 0, z = 0) { const q = (this.want[n] ??= new THREE.Quaternion()); q.setFromEuler(new THREE.Euler(x, y, z, 'YXZ')); return q; }
+  private ik(leg: Gait['leg'][0], hip: THREE.Vector3, ank: THREE.Vector3) {
+    const v1 = ank.clone().sub(hip), a = leg.a, bb = leg.b; let d = v1.length(); d = Math.min(Math.max(d, Math.abs(a - bb) + 0.02), (a + bb) * 0.999); v1.normalize();
+    const x = (a * a - bb * bb + d * d) / (2 * d), y = Math.sqrt(Math.max(0, a * a - x * x));
+    const v2 = Z.clone().addScaledVector(v1, -Z.dot(v1)); if (v2.lengthSq() < 1e-4) v2.set(0, 0, 1); v2.normalize();
+    const k = hip.clone().addScaledVector(v1, x).addScaledVector(v2, y);
+    const tq = new THREE.Quaternion().setFromUnitVectors(leg.dirT, k.clone().sub(hip).normalize());
+    ank.copy(hip).addScaledVector(v1, d);
+    const sq = new THREE.Quaternion().setFromUnitVectors(leg.dirS, ank.clone().sub(k).normalize());
+    return [tq, sq];
+  }
+  pose(dt: number, st: GaitState) {
+    const S = this.S, sp = st.speed, k = Math.min(1, dt * CFG.blendRate), air = st.grounded ? 0 : 1;
+    S.t += dt; S.s += (sp - S.s) * Math.min(1, dt * 12); S.air += (air - S.air) * Math.min(1, dt * (air ? 14 : 18)); S.gw += (sm(sat(sp, 0.18, 0.9)) - S.gw) * k;
+    const C = CFG.strideBase + CFG.strideGain * S.s, D = Math.min(0.64, Math.max(0.3, CFG.dutyBase - CFG.dutyGain * S.s)), half = D * C / 2;
+    if (st.grounded && sp > 0.15) S.ph = (S.ph + sp * dt / C) % 1;
+    const tgt: THREE.Vector3[] = [], pitch: number[] = [], fwd = [0, 0], P0h = this.P0.sacrum.y;
+    for (const lg of this.leg) {
+      const p = (S.ph + (lg.i ? 0.5 : 0)) % 1; let u: number, lift = 0, ft = 0;
+      if (p < D) { const q = p / D; u = half - q * 2 * half; ft = q; } else { const w = (p - D) / (1 - D); u = -half + sm(w) * 2 * half; lift = Math.sin(Math.PI * w) * Math.min(0.3, CFG.liftBase + CFG.liftGain * S.s); ft = 1 + w; }
+      fwd[lg.i] = (u / Math.max(0.01, half)) * S.gw;
+      let fx = mix(lg.lx, lg.lx, S.gw), fz = mix(0.02, u, S.gw), fy = mix(0, lift, S.gw);
+      const kd = sm(sat(-st.vy, -1.2, 2.2)); fx = mix(fx, lg.lx * 1.05, S.air); fz = mix(fz, mix(-0.06, 0.08, kd), S.air); fy = mix(fy, mix(0.24, 0.03, kd), S.air);
+      tgt.push(new THREE.Vector3(fx, lg.ay + fy, fz));
+      let pt = 0; if (p < D) pt = ft < 0.12 ? -0.25 * (1 - ft / 0.12) : ft > 0.72 ? 0.3 * sat(ft, 0.72, 1) : 0; else { const w = (p - D) / (1 - D); pt = -0.2 * Math.sin(Math.PI * w) + 0.3 * (1 - sat(w, 0, 0.25)); }
+      pitch.push(mix(pt * S.gw, mix(0.5, -0.1, kd), S.air));
+    }
+    let lt = 0; if (st.grounded && st.landT < st.landDur) { const x = st.landT / st.landDur, env = x < 0.3 ? x / 0.3 : Math.max(0, 1 - (x - 0.3) / 0.7); lt = Math.min(0.28, 0.05 + st.impact * 0.04) * env; }
+    S.crouch += (lt - S.crouch) * Math.min(1, dt * (lt > S.crouch ? 22 : 9));
+    let hy = 9; for (const lg of this.leg) { const t = tgt[lg.i], hz = Math.hypot(t.x - lg.hip.x, t.z - lg.hip.z); hy = Math.min(hy, t.y + Math.sqrt(Math.max(0.0004, (0.975 * this.Lt) ** 2 - hz * hz)) + (lg.hip.y - P0h)); }
+    const bob = Math.cos(S.ph * Math.PI * 4) * 0.012 * S.gw * Math.min(1, S.s / 3);
+    let target = Math.min(mix(hy, P0h - 0.02, S.air) - S.crouch + bob, P0h + 0.04);
+    S.hipY = target < S.hipY ? target : S.hipY + (target - S.hipY) * Math.min(1, dt * CFG.hipsRate);
+    const idle = 1 - S.gw, br = Math.sin(S.t * 1.7) * idle; S.sway += (Math.sin(S.t * 0.55) * idle * 0.012 - S.sway) * Math.min(1, dt * 3);
+    const lean0 = Math.max(-CFG.leanMax * 0.6, Math.min(CFG.leanMax, CFG.leanAccel * st.acc + CFG.leanSpeed * S.s + S.crouch * 0.6)); S.lean += (lean0 - S.lean) * Math.min(1, dt * 8);
+    const L = S.lean, fl = fwd[0], fr = fwd[1], hipYaw = -0.1 * fl * S.gw + 0.1 * fr * S.gw, chYaw = 0.2 * (fl - fr) * 0.5 * S.gw, sw2 = S.sway * 1.5;
+    const W = { Hips: this.rot('_Hips', 0.2 * L, hipYaw * 0.5, sw2 * 0.5 + (fl - fr) * 0.025 * S.gw), Spine: this.rot('_Spine', 0.5 * L + br * 0.01, hipYaw * 0.2 + chYaw * 0.4, 0),
+      Chest: this.rot('_Chest', 0.8 * L + br * 0.018, chYaw, -sw2 * 0.4), Neck: this.rot('_Neck', 0.4 * L - br * 0.01, -chYaw * 0.4, 0), Head: this.rot('_Head', 0.12 * L, -chYaw * 0.55, 0) };
+    const amp = Math.min(1.2, 0.08 + 0.12 * S.s) * S.gw, flex = 0.12 + Math.min(0.9, 0.09 * S.s) * S.gw, up = S.air * sm(sat(st.vy, -0.5, 2.2)), dn = S.air * (1 - sm(sat(st.vy, -0.5, 2.2)));
+    let al = -amp * fr, ar = -amp * fl; al = mix(al, up * -1.1 + dn * -0.2, S.air); ar = mix(ar, up * -1.1 + dn * -0.2, S.air);
+    const open = 0.1 + S.air * 0.3, fb = flex + up * 0.4 + dn * 0.3, lean8 = 0.8 * L;
+    const arm = (s: string, a: number, z: number) => { this.rot('_Arm' + s, a + lean8, 0, z); this.rot('_Fore' + s, a + lean8 - fb * (1 + (a < 0 ? -a * 0.4 : 0)), 0, z * 0.8); this.rot('_Hand' + s, a + lean8 - fb, 0, z * 0.8); };
+    arm('L', al, open); arm('R', ar, -open);
+    const offY = S.hipY - P0h, q1 = new THREE.Quaternion(), qx = new THREE.Quaternion();
+    for (const lg of this.leg) {
+      const H = lg.hip.clone(); H.y += offY; H.x += S.sway; const [tq, sq] = this.ik(lg, H, tgt[lg.i].clone());
+      this.want['femur_' + lg.sd] = tq; this.want['tibia_' + lg.sd] = sq; this.want['talus_' + lg.sd] = q1.clone().setFromAxisAngle(X, pitch[lg.i]);
+    }
+    this.apply(offY);
+  }
+  private tgtFor(n: string): THREE.Quaternion {
+    const w = this.want; const id = new THREE.Quaternion(), sl = (a: string, b2: string, t: number) => w[a].clone().slerp(w[b2], t);
+    let m = /^vert_L(\d)$/.exec(n); if (m) return sl('_Hips', '_Spine', (6 - +m[1]) / 5);
+    m = /^vert_T(\d+)$/.exec(n); if (m) return sl('_Spine', '_Chest', (13 - +m[1]) / 12);
+    m = /^vert_C(\d)$/.exec(n); if (m) return sl('_Chest', '_Neck', (8 - +m[1]) / 7);
+    if (n === 'sacrum') return w._Hips.clone(); if (n === 'frontal') return w._Head.clone(); if (n.startsWith('clavicle')) return w._Chest.clone();
+    m = /^(humerus|radius|capitate)_([LR])$/.exec(n); if (m) return w['_' + ({ humerus: 'Arm', radius: 'Fore', capitate: 'Hand' } as Record<string, string>)[m[1]] + m[2]].clone();
+    return w[n] ? w[n].clone() : id;
+  }
+  private apply(offY: number) {
+    this.m.getWorldQuaternion(this.mq); const mi = this.mq.clone().invert(), pq = new THREE.Quaternion(), cur = new THREE.Quaternion();
+    for (const n of this.order) {
+      const o = this.b[n]; cur.copy(this.tgtFor(n)).multiply(this.Q0[n]); // world delta applied to rest orientation, in the model's frame
+      if (o.parent) { o.parent.getWorldQuaternion(pq); pq.premultiply(mi); } else pq.identity();
+      o.quaternion.copy(pq).invert().multiply(cur);
+      if (n === 'sacrum') { const wp = this.P0.sacrum.clone(); wp.y += offY; wp.x += this.S.sway; if (o.parent) { o.parent.updateWorldMatrix(true, false); o.position.copy(wp.applyMatrix4(this.m.matrixWorld).applyMatrix4(new THREE.Matrix4().copy(o.parent.matrixWorld).invert())); } }
+    }
   }
 }

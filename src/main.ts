@@ -144,7 +144,7 @@ function frame() {
     kcc.computeColliderMovement(col, want); const m = kcc.computedMovement(); const was = grounded; grounded = kcc.computedGrounded(); if (grounded && vy < -1) land = Math.min(0.22, -vy * 0.035); if (grounded && vy < 0) vy = 0;
     const p = body.translation(); body.setNextKinematicTranslation({ x: p.x + m.x, y: p.y + m.y, z: p.z + m.z }); world.step();
     if (Math.hypot(vel.x, vel.z) > 0.4) me.rotation.y = Math.atan2(vel.x, vel.z); me.rotation.order = 'YXZ'; const fa = (tx * Math.sin(me.rotation.y) + tz * Math.cos(me.rotation.y) - (vel.x * Math.sin(me.rotation.y) + vel.z * Math.cos(me.rotation.y))); me.rotation.x += ((grounded ? Math.max(-0.12, Math.min(0.2, fa * 0.03 + Math.hypot(vel.x, vel.z) * 0.012)) : 0.04) - me.rotation.x) * Math.min(1, 8 * dt); land *= Math.max(0, 1 - 8 * dt);
-    meP.op?.update(dt, Math.hypot(vel.x, vel.z), !!keys.ShiftLeft, grounded);
+    meP.op?.update(dt, Math.hypot(vel.x, vel.z), !!keys.ShiftLeft, grounded, vy);
   }
   const p = body.translation(); me.position.set(p.x, p.y - 0.85 - land, p.z);
   const cd = 5.2; cam.position.set(p.x + Math.sin(yaw) * cd * Math.cos(pitch), p.y + 1 + Math.sin(pitch) * cd, p.z + Math.cos(yaw) * cd * Math.cos(pitch)); cam.lookAt(p.x, p.y + 0.8, p.z);
