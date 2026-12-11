@@ -2,6 +2,7 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { ROOM_IDS, buildRoom } from '../../../src/core/rooms.ts';
 import { validateExploit, validateFix } from '../../../src/core/validate.ts';
+import { probe, PROBE_HELP } from '../../../src/core/probe.ts';
 import { points, ROUND_MS } from '../../../src/core/scoring.ts';
 
 declare const Deno: any;
@@ -20,10 +21,10 @@ Deno.serve(async (req: Request) => {
   let body: any; try { const t = await req.text(); if (t.length > 4000) return json({ error: 'Too large' }, 413); body = JSON.parse(t); } catch { return json({ error: 'Bad JSON' }, 400); }
   const name = String(body.name || 'Agent').replace(/[^\w .-]/g, '').slice(0, 24) || 'Agent';
 
-  /* rate limit: 30 calls per user per minute */
+  /* rate limit: 120 calls per user per minute */
   const since = new Date(Date.now() - 60_000).toISOString();
   const { count } = await db.from('ss_calls').select('*', { count: 'exact', head: true }).eq('user_id', user.id).gte('at', since);
-  if ((count ?? 0) >= 30) return json({ error: 'Slow down' }, 429);
+  if ((count ?? 0) >= 120) return json({ error: "Slow down" }, 429);
   await db.from('ss_calls').insert({ user_id: user.id });
 
   if (body.action === 'create_round') {
@@ -44,7 +45,16 @@ Deno.serve(async (req: Request) => {
 
   if (body.action === 'get_challenge') {
     const room = buildRoom(round.room_key, salt);
-    return json({ id: room.id, title: room.title, vuln: room.vuln, files: room.files, file: room.file, line: room.line, prompt: room.exploit.prompt, hint: room.hint, ends_at: round.ends_at });
+    return json({ id: room.id, title: room.title, vuln: room.vuln, files: room.files, file: room.file, line: room.line, prompt: room.exploit.prompt, hint: room.hint, probe_help: PROBE_HELP[round.room_key], ends_at: round.ends_at });
+  }
+
+  if (body.action === 'probe') {
+    if (Date.now() > new Date(round.ends_at).getTime()) return json({ ok: false, out: 'This round has ended.' });
+    await db.from('ss_progress').upsert({ round_id: round.id, user_id: user.id, display_name: name }, { onConflict: 'round_id,user_id', ignoreDuplicates: true });
+    const { data: pr } = await db.from('ss_progress').select('probe_count').eq('round_id', round.id).eq('user_id', user.id).single();
+    const r = probe(round.room_key, salt, String(body.input ?? ''), pr?.probe_count ?? 0);
+    if (r.count) await db.from('ss_progress').update({ probe_count: r.count }).eq('round_id', round.id).eq('user_id', user.id);
+    return json(r);
   }
 
   if (body.action === 'submit') {

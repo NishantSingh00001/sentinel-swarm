@@ -57,4 +57,10 @@ const ROOMS: Record<string, (salt: string) => Room> = {
     fixMustMatch: /\/chat/, fixAlso: [/(requireAuth|authenticate|verifyToken)/, /rateLimit/i], hint: 'Require a signed-in user and rate limit the route before it touches the paid provider.',
   }),
 };
+export const evidence = {
+  invoice: (s: string) => 'INV-' + (parseInt(s.slice(0, 6).replace(/\D/g, '') || '4242', 10) % 9000 + 1000),
+  receipt: (s: string) => 'RCPT-' + s.slice(0, 6).toUpperCase(),
+  pro: (s: string) => 'PRO-' + s.slice(0, 6).toUpperCase(),
+  quota: (s: string) => 'QUOTA-' + s.slice(0, 6).toUpperCase(),
+};
 export const ROOM_IDS = Object.keys(ROOMS);

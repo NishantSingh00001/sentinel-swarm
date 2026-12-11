@@ -8,7 +8,7 @@ Checked against the five vibe-code mistakes (2026-12-12).
 | Data access without rules | `ss_rounds` and `ss_progress` are read-only to signed-in users by RLS. `ss_secrets` and `ss_calls` have RLS on and no policy, so only the service role reads them. All writes go through the `ss-api` edge function. The lobby realtime channel is restricted to the topic `swarm:lobby`. |
 | Unlimited uploads | No uploads. Payload Lab is simulated text. |
 | Paid features unchecked on server | No paid features. |
-| Uncapped AI endpoints | No AI provider is called. `ss-api` requires a signed-in user, caps bodies at 4 KB and allows 30 calls per user per minute. |
+| Uncapped AI endpoints | No AI provider is called. `ss-api` requires a signed-in user, caps bodies at 4 KB and allows 120 calls per user per minute. |
 
 Known limits (honest list):
 - Anonymous sign-in is how players get an identity, so a determined person can mint many identities. The per-user rate limit does not stop that. A per-IP limit would need a gateway.

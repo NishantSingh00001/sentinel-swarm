@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ROOM_IDS, buildRoom, fakeKey } from '../src/core/rooms.ts';
 import { validateExploit, validateFix, vulnerableFindings } from '../src/core/validate.ts';
+import { probe } from '../src/core/probe.ts';
 import { points } from '../src/core/scoring.ts';
 
 const S = 'abc123def456';
@@ -33,3 +34,22 @@ test('scoring: faster is worth more, first finisher beats later, bad inputs scor
   assert.equal(points(-1, 1), 0); assert.equal(points(NaN, 1), 0); assert.equal(points(11 * 60_000, 1), 0); assert.equal(points(1000, 0), 0);
   assert.ok(points(599_000, 1) >= 200);
 });
+
+test('access-breach probe reveals the other tenant id that validates', () => {
+  const r = probe('access-breach', S, 'select * from invoices', 0); const id = (r.out.match(/INV-\d{4}/g) || []).find((x) => x !== 'INV-0001' && x !== 'INV-0002')!;
+  assert.equal(validateExploit('access-breach', S, id).ok, true);
+  assert.equal(probe('access-breach', S, 'drop table invoices', 0).ok, false);
+});
+test('payload-lab probe: only a big dangerous file yields the receipt', () => {
+  const small = probe('payload-lab', S, 'upload a.png 1', 0); assert.equal(validateExploit('payload-lab', S, (small.out.match(/RCPT-\w+/) || [''])[0]).ok, false);
+  const big = probe('payload-lab', S, 'upload shell.php 50', 0); assert.equal(validateExploit('payload-lab', S, big.out.match(/RCPT-\w+/)![0]).ok, true);
+});
+test('phantom-premium probe: only the right key unlocks', () => {
+  assert.ok(!/PRO-/.test(probe('phantom-premium', S, "localStorage.setItem('x','true')", 0).out));
+  const r = probe('phantom-premium', S, "localStorage.setItem('isPro','true')", 0); assert.equal(validateExploit('phantom-premium', S, r.out.match(/PRO-\w+/)![0]).ok, true);
+});
+test('neural-overload probe: quota id appears only at the 30th call', () => {
+  assert.ok(!/QUOTA-/.test(probe('neural-overload', S, 'POST /chat', 28).out));
+  const r = probe('neural-overload', S, 'POST /chat', 29); assert.equal(validateExploit('neural-overload', S, r.out.match(/QUOTA-\w+/)![0]).ok, true);
+});
+test('probe is not a free answer for ghost-vault', () => assert.equal(probe('ghost-vault', S, 'anything', 0).ok, false));

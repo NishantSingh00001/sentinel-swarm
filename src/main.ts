@@ -17,7 +17,7 @@ const ROOMS: Record<string, { label: string; color: number }> = {
   'ghost-vault': { label: 'GHOST VAULT', color: 0x35e0ff }, 'access-breach': { label: 'ACCESS BREACH', color: 0xff3d8b },
   'payload-lab': { label: 'PAYLOAD LAB', color: 0xffc14d }, 'phantom-premium': { label: 'PHANTOM PREMIUM', color: 0xb26bff }, 'neural-overload': { label: 'NEURAL OVERLOAD', color: 0x4dff9a },
 };
-const LIVE = new Set(['ghost-vault']); // only Ghost Vault has a playable terminal so far
+const LIVE = new Set(ROOM_IDS);
 
 function label(text: string, color: number) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d')!;
@@ -85,7 +85,7 @@ async function openTerm(id: string) {
   const r = await api({ action: 'create_round', room: id, name: myName }); if (!r.round_id) return toast(r.error || 'Could not start');
   round = r.round_id; const c = await api({ action: 'get_challenge', round_id: round, name: myName }); if (!c.files) return toast(c.error || 'Could not load');
   termOpen = true; document.exitPointerLock?.();
-  $('tt').textContent = c.title; $('tv').textContent = c.vuln; $('tp').textContent = c.prompt; $('th').textContent = 'Hint: ' + c.hint; $('tr').textContent = '';
+  $('tt').textContent = c.title; $('tv').textContent = c.vuln; $('tp').textContent = c.prompt; $('th').textContent = 'Hint: ' + c.hint; $('tr').textContent = ''; $('po').textContent = c.probe_help || ''; ($('pi') as HTMLInputElement).value = '';
   const tc = $('tc'); tc.textContent = ''; c.files[0].content.split('\n').forEach((ln: string, i: number) => { const s = document.createElement('span'); s.textContent = (i + 1 === c.line ? '> ' : '  ') + ln + '\n'; if (i + 1 === c.line) s.className = 'hit'; tc.appendChild(s); });
   $('term').hidden = false; ended = false;
 }
@@ -94,6 +94,7 @@ async function submit(kind: 'exploit' | 'fix', el: HTMLInputElement) {
   const v = await api({ action: 'submit', round_id: round, kind, payload: el.value, name: myName });
   $('tr').textContent = (v.ok ? 'OK: ' : 'No: ') + (v.reason || v.error) + (v.complete ? ` Round complete. +${v.points} pts, rank ${v.rank}.` : '');
 }
+$('sp').onclick = async () => { const v = await api({ action: 'probe', round_id: round, input: ($('pi') as HTMLInputElement).value, name: myName }); $('po').textContent = v.out || v.error; };
 $('tx').onclick = closeTerm; $('se').onclick = () => submit('exploit', $('ev') as HTMLInputElement); $('sf').onclick = () => submit('fix', $('fx') as HTMLInputElement);
 function interact() { const p = body.translation(); const d = doors.find((d) => Math.hypot(d.pos.x - p.x, d.pos.z - p.z) < 3.2); if (d) openTerm(d.id); }
 

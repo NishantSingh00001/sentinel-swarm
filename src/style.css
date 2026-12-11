@@ -15,3 +15,4 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1
 #tc{background:#050a12;border:1px solid #ffffff1a;padding:10px;overflow:auto;white-space:pre}
 #tc .hit{background:#ff3d8b33;display:inline-block;width:100%}
 #tr{margin-top:8px;min-height:20px;color:var(--am)}#th{color:#8aa}
+#po{background:#050a12;border:1px dashed #35e0ff44;padding:8px;white-space:pre-wrap;color:#9fe8ff;min-height:18px;max-height:140px;overflow:auto}
