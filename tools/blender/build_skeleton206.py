@@ -139,6 +139,8 @@ for o in meshes:
             for nm, sd in parts:
                 if nm in ('abs', 'pec', 'lat', 'trap', 'glute') or sd == side: d += muscles.disp(v.co, v.normal, nm, sd, True)
             sk_.data[i].co = v.co + v.normal * d * k
+
+import correctives; correctives.add_correctives(meshes)
 # ---- human joint limits as Limit Rotation constraints (kept in the .blend; glTF does not carry constraints)
 LIM = {'tibia': (0, 150, -5, 5, -5, 5), 'radius': (0, 150, -10, 10, -80, 80), 'femur': (-120, 20, -45, 45, -40, 40), 'humerus': (-60, 180, -60, 100, -90, 90)}
 bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode='POSE')

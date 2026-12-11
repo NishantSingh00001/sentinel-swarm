@@ -60,6 +60,7 @@ export class Operator {
       t['m_biceps_' + s] = c(elbow * 0.9 + 0.1 * v); t['m_triceps_' + s] = c((1 - elbow) * 0.3 + v * 0.4); t['m_quad_' + s] = c((0.25 + knee * 0.75) * load * (0.4 + v * 0.6));
       t['m_hamstring_' + s] = c(knee * 0.7 + v * 0.3); t['m_calf_' + s] = c(ank * 0.8 + v * 0.4 * load); t['m_deltoid_' + s] = c(arm * 0.8 + v * 0.2); t.m_chest = Math.max(t.m_chest, arm * 0.5);
     }
+    for (const s of ['L', 'R']) { t['c_elbow_' + s] = c(this.ang('radius_' + s) / 2.2); t['c_knee_' + s] = c(this.ang('tibia_' + s) / 1.8); t['c_shoulder_' + s] = c(this.ang('humerus_' + s) / 1.5); }
     const jig = this.tissue(dt); t.m_chest = c(t.m_chest + jig); t.m_core = c(t.m_core + jig * 0.8); t.m_glute = c(t.m_glute - jig * 0.9);
     const k = Math.min(1, 14 * dt);
     for (const n in t) { const a = (this.act[n] ??= 0); this.act[n] = a + (t[n] - a) * k; }
