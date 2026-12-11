@@ -21,3 +21,6 @@ Known limits (honest list):
 
 ## Discord bot (added)
 `api/discord.ts` verifies the Ed25519 signature on the raw body before doing anything (same pattern as Warden Connect, tested with generated keys), allows only the two known commands and five known room names, and suppresses all mentions in replies. It holds no service key: it signs in as an anonymous Supabase user and calls the same rate-limited `ss-api` as players. Tradeoff: a cold start mints a new anonymous user, so heavy use creates many anonymous users. The 120 calls per minute limit is per user, so it does not stop one person using many.
+
+## Assets and licences
+Body: MakeHuman base (CC0). Motion: Carnegie Mellon University Motion Capture Database (mocap.cs.cmu.edu), free for all uses; clips derive from subjects 16 and 02. Textures are generated procedurally by `tools/blender/gen_tex.py`. No third-party character art is bundled. The "Jason" look follows a user-supplied reference sheet.

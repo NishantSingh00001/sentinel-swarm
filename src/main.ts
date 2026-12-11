@@ -72,7 +72,7 @@ const mkPlayer = (c: number) => { if (!haveModel) return { g: mkAvatar(c), op: n
 const meP = mkPlayer(0x3b78b8); const me = meP.g; scene.add(me);
 const snd = new Sound(); const wake = () => snd.start(doors.map((d, i) => ({ pos: d.pos, freq: 55 * Math.pow(1.26, i) })));
 addEventListener('pointerdown', wake, { once: true }); addEventListener('keydown', wake, { once: true });
-const keys: Record<string, boolean> = {}; let yaw = 0, pitch = 0.35, vy = 0, termOpen = false;
+const keys: Record<string, boolean> = {}; let yaw = 0, pitch = 0.35, vy = 0, termOpen = false, grounded = true;
 addEventListener('keydown', (e) => { if (termOpen && e.key !== 'Escape') return; keys[e.code] = true; if (e.code === 'KeyE') interact(); if (e.code === 'KeyM') toast(snd.toggle() ? 'Sound off' : 'Sound on'); if (e.key === 'Escape') closeTerm(); });
 addEventListener('keyup', (e) => (keys[e.code] = false));
 canvas.addEventListener('click', () => { if (!termOpen) canvas.requestPointerLock?.(); });
@@ -127,13 +127,14 @@ const clock = new THREE.Clock(); const prompt = $('prompt');
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!termOpen) {
-    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 7 : 4;
+    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 8.5 : 5.2;
     const dir = new THREE.Vector3(s, 0, -f).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); if (dir.lengthSq() > 1) dir.normalize();
+    if (keys.Space && grounded) { vy = 7.6; grounded = false; meP.op?.jump(); }
     vy -= 20 * dt; const want = { x: dir.x * sp * dt, y: vy * dt, z: dir.z * sp * dt };
-    kcc.computeColliderMovement(col, want); const m = kcc.computedMovement(); if (kcc.computedGrounded()) vy = 0;
+    kcc.computeColliderMovement(col, want); const m = kcc.computedMovement(); grounded = kcc.computedGrounded(); if (grounded && vy < 0) vy = 0;
     const p = body.translation(); body.setNextKinematicTranslation({ x: p.x + m.x, y: p.y + m.y, z: p.z + m.z }); world.step();
     if (dir.lengthSq() > 0.01) me.rotation.y = Math.atan2(dir.x, dir.z);
-    meP.op?.update(dt, Math.hypot(m.x, m.z) / Math.max(dt, 1e-3), !!keys.ShiftLeft);
+    meP.op?.update(dt, Math.hypot(m.x, m.z) / Math.max(dt, 1e-3), !!keys.ShiftLeft, grounded);
   }
   const p = body.translation(); me.position.set(p.x, p.y - 0.85, p.z);
   const cd = 5.2; cam.position.set(p.x + Math.sin(yaw) * cd * Math.cos(pitch), p.y + 1 + Math.sin(pitch) * cd, p.z + Math.cos(yaw) * cd * Math.cos(pitch)); cam.lookAt(p.x, p.y + 0.8, p.z);
