@@ -134,7 +134,7 @@ const clock = new THREE.Clock(); const prompt = $('prompt');
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!termOpen) {
-    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 8.5 : 5.2;
+    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 6.4 : 3.8;
     const dir = new THREE.Vector3(s, 0, -f).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); if (dir.lengthSq() > 1) dir.normalize();
     if (keys.Space && grounded) { vy = 7.6; grounded = false; meP.op?.jump(); }
     vy -= 20 * dt; const want = { x: dir.x * sp * dt, y: vy * dt, z: dir.z * sp * dt };
@@ -150,7 +150,7 @@ function frame() {
   const now = performance.now(); others.forEach((o, k) => { const dx = (o.x - o.g.position.x) * 0.2, dz = (o.z - o.g.position.z) * 0.2; o.g.position.x += dx; o.g.position.z += dz; o.g.rotation.y = o.ry; o.op?.update(dt, Math.hypot(dx, dz) / Math.max(dt, 1e-3), false); if (now - o.t > 4000) { scene.remove(o.g); others.delete(k); } });
   renderer.render(scene, cam); requestAnimationFrame(frame);
 }
-(window as any).__swarm = { get pos() { return body.translation(); }, doors, openTerm, others };
+(window as any).__swarm = { cam, scene, get pos() { return body.translation(); }, doors, openTerm, others };
 const wantRoom = new URLSearchParams(location.search).get('room'); if (wantRoom && ROOMS[wantRoom]) setTimeout(() => toast('Round open: walk to ' + ROOMS[wantRoom].label), 1500);
 try { const u = await signIn(); myId = u.id; myName = u.name; $('who').textContent = 'SENTINEL SWARM  |  ' + myName; startLobby(); refreshBoard(); setInterval(refreshBoard, 8000); }
 catch { $('who').textContent = 'SENTINEL SWARM  |  offline (sign-in failed)'; }

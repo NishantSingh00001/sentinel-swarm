@@ -13,6 +13,7 @@ Rr = {n: (arm.matrix_world @ arm.data.bones[n].matrix_local).to_quaternion() for
 PAR = {n: (arm.data.bones[n].parent.name if arm.data.bones[n].parent else None) for n in ORDER}
 OURS_HIPS_Z = arm.data.bones['Hips'].head_local.z
 CLIPS = {}
+MEAN = []
 # our rig rests in an A-pose, the CMU capture in a T-pose: lift each arm chain to horizontal before applying the capture delta
 CORR = {}
 for sd in 'LR':
@@ -77,6 +78,7 @@ def loop_clip(name, path, lo, hi, root_speed_from=None):
     ref = sum(f['p'].z for f in w) / len(w)
     w[-1] = dict(w[0], t=w[-1]['t'])   # exact loop closure
     bake(name, w, True, ratio, ref)
+    if name == 'Walk': MEAN.append((w, ref, ratio))
     CLIPS[name] = {'duration': T, 'speed': spd * ratio, 'frames': len(w), 'closure_error_rad': best[0]}
     bpy.data.objects.remove(bvh)
 loop_clip('Walk', '/tmp/mocap/16_15.bvh', 0.85, 1.35)
@@ -90,9 +92,17 @@ ratio = OURS_HIPS_Z / y0
 bake('Jump', w, False, ratio, y0)
 CLIPS['Jump'] = {'duration': w[-1]['t'] - w[0]['t'], 'takeoff': fr[a]['t'] - w[0]['t'], 'land': fr[b]['t'] - w[0]['t'], 'peak_m': (max(f['p'].z for f in w) - y0) * ratio, 'frames': len(w)}
 bpy.data.objects.remove(bvh)
-# ---- idle: first standing frames with a held pose (the game adds breathing)
-w = [fr[0]] * 2
-bake('Idle', [dict(fr[0], t=0.0), dict(fr[0], t=1.0)], True, ratio, y0); CLIPS['Idle'] = {'duration': 1.0}
+# ---- idle: neutral standing pose = mean of the walk cycle (legs together, arms relaxed), baked as a 1 s hold with a tiny breathing sway
+w, ref, rt = MEAN[0]
+def meanq(n):
+    q0 = w[0][n]; acc = Q((0, 0, 0, 0))
+    for f in w:
+        q = f[n].copy()
+        if q.dot(q0) < 0: q.negate()
+        acc = Q((acc.w + q.w, acc.x + q.x, acc.y + q.y, acc.z + q.z))
+    acc.normalize(); return acc
+mf = {n: meanq(n) for n in ORDER}; mf['p'] = V((0, 0, ref)); mf['t'] = 0.0
+bake('Idle', [mf, dict(mf, t=1.0)], True, rt, ref); CLIPS['Idle'] = {'duration': 1.0}
 json.dump(CLIPS, open(META, 'w'), indent=1)
 for n, act in [(a.name, a) for a in bpy.data.actions if a.name in CLIPS]:
     pass

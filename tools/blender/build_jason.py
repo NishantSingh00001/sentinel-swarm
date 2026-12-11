@@ -49,9 +49,9 @@ def shirt_keep(c):
     return ax < 0.58 and c.z > 1.0 and armt(c, sd) < 0.62
 def shirt_disp(c, n):
     ax = abs(c.x)
-    if ax < 0.2: return n * (0.020 + 0.018 * sm(1.25 - c.z, 0, 0.35))
+    if ax < 0.2: return n * (0.030 + 0.020 * sm(1.25 - c.z, 0, 0.35))
     sd = 'L' if c.x > 0 else 'R'; t = armt(c, sd)
-    return n * (0.024 + 0.012 * sm(t, 0.2, 0.6))
+    return n * (0.030 + 0.020 * sm(t, 0.2, 0.6))
 shell(shirt_keep, shirt_disp, 'shirt')
 # collar: raised ring at the neckline
 shell(lambda c: abs(c.x) < 0.13 and 1.50 < c.z < 1.58 and not (c.y < 0 and abs(c.x) < 0.04), lambda c, n: n * 0.034, 'shirt')

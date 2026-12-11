@@ -1,7 +1,7 @@
 import sys; sys.path.insert(0,'/tmp/bl')
 from mh_lib import *
 bpy.ops.wm.read_factory_settings(use_empty=True)
-TG=[('macrodetails/caucasian-male-young.target',0.62),('macrodetails/caucasian-male-old.target',0.38),('macrodetails/universal-male-young-maxmuscle-averageweight.target',0.46),('macrodetails/universal-male-old-maxmuscle-averageweight.target',0.28)]
+TG=[('macrodetails/caucasian-male-young.target',0.55),('macrodetails/caucasian-male-old.target',0.45),('macrodetails/universal-male-young-maxmuscle-maxweight.target',0.42),('macrodetails/universal-male-old-maxmuscle-maxweight.target',0.34),('macrodetails/universal-male-young-maxmuscle-averageweight.target',0.12)]
 SC=0.1
 o,used,remap,V=build('Body',TG,SC)
 # height normalise to 1.75 m, feet on z=0

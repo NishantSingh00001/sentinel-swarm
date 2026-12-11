@@ -33,7 +33,7 @@ export class Operator {
     const k = this.airborne ? 0.15 : 1;
     this.a.Idle.setEffectiveWeight((1 - w) * k);
     this.a.Walk.setEffectiveWeight(w * (1 - r) * k); this.a.Run.setEffectiveWeight(w * r * k);
-    this.a.Walk.timeScale = Math.max(0.3, s / meta.Walk.speed); this.a.Run.timeScale = Math.max(0.5, s / meta.Run.speed);
+    this.a.Walk.timeScale = Math.min(1.5, Math.max(0.3, s / meta.Walk.speed)); this.a.Run.timeScale = Math.min(1.7, Math.max(0.6, s / meta.Run.speed));
     this.mixer.update(dt);
   }
 }
