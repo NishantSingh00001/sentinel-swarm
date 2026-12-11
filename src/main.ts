@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { sb, signIn, api } from './net.ts';
 import { ROOM_IDS } from './core/rooms.ts';
 import { loadOperator, Operator } from './avatar.ts';
+import { Sound } from './audio.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -69,8 +70,10 @@ const mkAvatar = (c: number) => { const g = new THREE.Group(); const m = new THR
 let haveModel = false; try { await loadOperator(); haveModel = true; } catch { /* falls back to capsule */ }
 const mkPlayer = (c: number) => { if (!haveModel) return { g: mkAvatar(c), op: null as Operator | null }; const op = new Operator(c); return { g: op.root, op }; };
 const meP = mkPlayer(0x3b78b8); const me = meP.g; scene.add(me);
+const snd = new Sound(); const wake = () => snd.start(doors.map((d, i) => ({ pos: d.pos, freq: 55 * Math.pow(1.26, i) })));
+addEventListener('pointerdown', wake, { once: true }); addEventListener('keydown', wake, { once: true });
 const keys: Record<string, boolean> = {}; let yaw = 0, pitch = 0.35, vy = 0, termOpen = false;
-addEventListener('keydown', (e) => { if (termOpen && e.key !== 'Escape') return; keys[e.code] = true; if (e.code === 'KeyE') interact(); if (e.key === 'Escape') closeTerm(); });
+addEventListener('keydown', (e) => { if (termOpen && e.key !== 'Escape') return; keys[e.code] = true; if (e.code === 'KeyE') interact(); if (e.code === 'KeyM') toast(snd.toggle() ? 'Sound off' : 'Sound on'); if (e.key === 'Escape') closeTerm(); });
 addEventListener('keyup', (e) => (keys[e.code] = false));
 canvas.addEventListener('click', () => { if (!termOpen) canvas.requestPointerLock?.(); });
 addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { yaw -= e.movementX * 0.0025; pitch = Math.max(-0.2, Math.min(1.1, pitch + e.movementY * 0.0022)); } });
@@ -104,6 +107,7 @@ async function openTerm(id: string) {
 function closeTerm() { termOpen = false; $('term').hidden = true; }
 async function submit(kind: 'exploit' | 'fix', el: HTMLInputElement) {
   const v = await api({ action: 'submit', round_id: round, kind, payload: el.value, name: myName });
+  snd.blip(!!v.ok);
   $('tr').textContent = (v.ok ? 'OK: ' : 'No: ') + (v.reason || v.error) + (v.complete ? ` Round complete. +${v.points} pts, rank ${v.rank}.` : '');
 }
 $('sp').onclick = async () => { const v = await api({ action: 'probe', round_id: round, input: ($('pi') as HTMLInputElement).value, name: myName }); $('po').textContent = v.out || v.error; };
@@ -133,12 +137,13 @@ function frame() {
   }
   const p = body.translation(); me.position.set(p.x, p.y - 0.85, p.z);
   const cd = 5.2; cam.position.set(p.x + Math.sin(yaw) * cd * Math.cos(pitch), p.y + 1 + Math.sin(pitch) * cd, p.z + Math.cos(yaw) * cd * Math.cos(pitch)); cam.lookAt(p.x, p.y + 0.8, p.z);
-  core.rotation.y += dt * 0.6;
+  core.rotation.y += dt * 0.6; snd.listen(cam.position, yaw);
   const near = doors.find((d) => Math.hypot(d.pos.x - p.x, d.pos.z - p.z) < 3.2); prompt.hidden = !near || termOpen; if (near) prompt.textContent = `[E] ${ROOMS[near.id].label}`;
   const now = performance.now(); others.forEach((o, k) => { const dx = (o.x - o.g.position.x) * 0.2, dz = (o.z - o.g.position.z) * 0.2; o.g.position.x += dx; o.g.position.z += dz; o.g.rotation.y = o.ry; o.op?.update(dt, Math.hypot(dx, dz) / Math.max(dt, 1e-3), false); if (now - o.t > 4000) { scene.remove(o.g); others.delete(k); } });
   renderer.render(scene, cam); requestAnimationFrame(frame);
 }
 (window as any).__swarm = { get pos() { return body.translation(); }, doors, openTerm, others };
+const wantRoom = new URLSearchParams(location.search).get('room'); if (wantRoom && ROOMS[wantRoom]) setTimeout(() => toast('Round open: walk to ' + ROOMS[wantRoom].label), 1500);
 try { const u = await signIn(); myId = u.id; myName = u.name; $('who').textContent = 'SENTINEL SWARM  |  ' + myName; startLobby(); refreshBoard(); setInterval(refreshBoard, 8000); }
 catch { $('who').textContent = 'SENTINEL SWARM  |  offline (sign-in failed)'; }
 frame();

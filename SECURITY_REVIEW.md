@@ -18,3 +18,6 @@ Known limits (honest list):
 
 ## Warden self-scan
 `node /home/claude/warden/bin/warden.js .` reports one finding: `src/core/rooms.ts` contains `localStorage.getItem('isPro')`. That is the deliberately vulnerable Phantom Premium sample, stored as a string. It is expected, not a real flaw.
+
+## Discord bot (added)
+`api/discord.ts` verifies the Ed25519 signature on the raw body before doing anything (same pattern as Warden Connect, tested with generated keys), allows only the two known commands and five known room names, and suppresses all mentions in replies. It holds no service key: it signs in as an anonymous Supabase user and calls the same rate-limited `ss-api` as players. Tradeoff: a cold start mints a new anonymous user, so heavy use creates many anonymous users. The 120 calls per minute limit is per user, so it does not stop one person using many.
