@@ -1,0 +1,129 @@
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { sb, signIn, api } from './net.ts';
+import { ROOM_IDS } from './core/rooms.ts';
+
+const $ = (id: string) => document.getElementById(id)!;
+const canvas = $('c') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const PRESETS: Record<string, { pr: number; shadow: boolean }> = { low: { pr: 0.75, shadow: false }, medium: { pr: 1, shadow: true }, high: { pr: 1.5, shadow: true }, ultra: { pr: 2, shadow: true } };
+const preset = PRESETS[new URLSearchParams(location.search).get('q') || 'medium'] || PRESETS.medium;
+renderer.setPixelRatio(Math.min(devicePixelRatio, preset.pr)); renderer.shadowMap.enabled = preset.shadow;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070b12); scene.fog = new THREE.Fog(0x070b12, 18, 60);
+const cam = new THREE.PerspectiveCamera(65, 1, 0.1, 120);
+
+const ROOMS: Record<string, { label: string; color: number }> = {
+  'ghost-vault': { label: 'GHOST VAULT', color: 0x35e0ff }, 'access-breach': { label: 'ACCESS BREACH', color: 0xff3d8b },
+  'payload-lab': { label: 'PAYLOAD LAB', color: 0xffc14d }, 'phantom-premium': { label: 'PHANTOM PREMIUM', color: 0xb26bff }, 'neural-overload': { label: 'NEURAL OVERLOAD', color: 0x4dff9a },
+};
+const LIVE = new Set(['ghost-vault']); // only Ghost Vault has a playable terminal so far
+
+function label(text: string, color: number) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d')!;
+  g.fillStyle = '#070b12'; g.fillRect(0, 0, 512, 96); g.strokeStyle = '#' + color.toString(16).padStart(6, '0'); g.lineWidth = 4; g.strokeRect(4, 4, 504, 88);
+  g.fillStyle = g.strokeStyle; g.font = 'bold 44px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 50);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/* ---- hub blockout: octagonal hall, five doors. Placeholder geometry, no Blender assets yet. ---- */
+const R = 14;
+scene.add(new THREE.HemisphereLight(0x6a8cff, 0x0a0e18, 0.55));
+const sun = new THREE.DirectionalLight(0xbfe3ff, 0.8); sun.position.set(6, 14, 4); sun.castShadow = preset.shadow; sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18 }); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 2, 64), new THREE.MeshStandardMaterial({ color: 0x0d1624, roughness: 0.35, metalness: 0.6 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const grid = new THREE.GridHelper(R * 2, 28, 0x35e0ff, 0x16324a); (grid.material as THREE.Material).opacity = 0.35; (grid.material as THREE.Material).transparent = true; grid.position.y = 0.01; scene.add(grid);
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x111c2c, roughness: 0.6, metalness: 0.4 });
+const doors: { id: string; pos: THREE.Vector3 }[] = [];
+const world = await (async () => { await RAPIER.init(); return new RAPIER.World({ x: 0, y: -20, z: 0 }); })();
+world.createCollider(RAPIER.ColliderDesc.cuboid(40, 0.5, 40).setTranslation(0, -0.5, 0));
+ROOM_IDS.forEach((id, i) => {
+  const a = (i / 5) * Math.PI * 2 - Math.PI / 2, cx = Math.cos(a) * R, cz = Math.sin(a) * R, info = ROOMS[id];
+  const seg = (Math.PI * 2 * R) / 5 * 0.62;
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(seg, 5, 0.6), wallMat); wall.position.set(cx, 2.5, cz); wall.rotation.y = -a + Math.PI / 2; wall.castShadow = wall.receiveShadow = true; scene.add(wall);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(seg / 2, 2.5, 0.3).setTranslation(cx, 2.5, cz).setRotation(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a + Math.PI / 2, 0)) as any));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.86), new THREE.MeshBasicMaterial({ map: label(info.label, info.color) })); sign.position.set(cx * 0.97, 3.6, cz * 0.97); sign.lookAt(0, 3.6, 0); scene.add(sign);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3, 0.2), new THREE.MeshStandardMaterial({ color: info.color, emissive: info.color, emissiveIntensity: LIVE.has(id) ? 1.4 : 0.15 })); door.position.set(cx * 0.96, 1.5, cz * 0.96); door.rotation.y = wall.rotation.y; scene.add(door);
+  const pl = new THREE.PointLight(info.color, LIVE.has(id) ? 18 : 3, 9); pl.position.set(cx * 0.8, 2.6, cz * 0.8); scene.add(pl);
+  doors.push({ id, pos: new THREE.Vector3(cx * 0.9, 0, cz * 0.9) });
+});
+const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 1), new THREE.MeshStandardMaterial({ color: 0x35e0ff, emissive: 0x35e0ff, emissiveIntensity: 0.8, wireframe: true })); core.position.y = 2.2; scene.add(core);
+
+/* ---- player: Rapier kinematic character controller; simple capsule avatar ---- */
+const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 1, 0));
+const col = world.createCollider(RAPIER.ColliderDesc.capsule(0.5, 0.35), body);
+const kcc = world.createCharacterController(0.02); kcc.enableAutostep(0.4, 0.2, true); kcc.enableSnapToGround(0.3);
+const mkAvatar = (c: number) => { const g = new THREE.Group(); const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 });
+  const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 1, 6, 12), m); b.position.y = 0.85; b.castShadow = true; g.add(b);
+  const v = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 0.2), new THREE.MeshBasicMaterial({ color: 0x35e0ff })); v.position.set(0, 1.35, 0.3); g.add(v); return g; };
+const me = mkAvatar(0x2b3d57); scene.add(me);
+const keys: Record<string, boolean> = {}; let yaw = 0, pitch = 0.35, vy = 0, termOpen = false;
+addEventListener('keydown', (e) => { if (termOpen && e.key !== 'Escape') return; keys[e.code] = true; if (e.code === 'KeyE') interact(); if (e.key === 'Escape') closeTerm(); });
+addEventListener('keyup', (e) => (keys[e.code] = false));
+canvas.addEventListener('click', () => { if (!termOpen) canvas.requestPointerLock?.(); });
+addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) { yaw -= e.movementX * 0.0025; pitch = Math.max(-0.2, Math.min(1.1, pitch + e.movementY * 0.0022)); } });
+
+/* ---- presence + movement: Supabase Realtime broadcast on the lobby topic (cosmetic only) ---- */
+const others = new Map<string, { g: THREE.Group; t: number; x: number; z: number; ry: number }>();
+let myId = '', myName = '';
+function startLobby() {
+  const ch = sb.channel('swarm:lobby', { config: { broadcast: { self: false }, private: true } });
+  ch.on('broadcast', { event: 'pos' }, ({ payload }) => {
+    if (!payload || payload.id === myId) return; let o = others.get(payload.id);
+    if (!o) { o = { g: mkAvatar(0x7a2b57), t: 0, x: 0, z: 0, ry: 0 }; scene.add(o.g); others.set(payload.id, o); }
+    o.x = +payload.x || 0; o.z = +payload.z || 0; o.ry = +payload.ry || 0; o.t = performance.now();
+  }).subscribe();
+  setInterval(() => { const p = body.translation(); ch.send({ type: 'broadcast', event: 'pos', payload: { id: myId, x: p.x, z: p.z, ry: me.rotation.y } }); }, 100);
+}
+
+/* ---- challenge terminal ---- */
+let round = '', ended = false;
+function toast(t: string) { const e = $('toast'); e.textContent = t; e.hidden = false; setTimeout(() => (e.hidden = true), 3200); }
+async function openTerm(id: string) {
+  if (!LIVE.has(id)) { toast(ROOMS[id].label + ' is still being built'); return; }
+  const r = await api({ action: 'create_round', room: id, name: myName }); if (!r.round_id) return toast(r.error || 'Could not start');
+  round = r.round_id; const c = await api({ action: 'get_challenge', round_id: round, name: myName }); if (!c.files) return toast(c.error || 'Could not load');
+  termOpen = true; document.exitPointerLock?.();
+  $('tt').textContent = c.title; $('tv').textContent = c.vuln; $('tp').textContent = c.prompt; $('th').textContent = 'Hint: ' + c.hint; $('tr').textContent = '';
+  const tc = $('tc'); tc.textContent = ''; c.files[0].content.split('\n').forEach((ln: string, i: number) => { const s = document.createElement('span'); s.textContent = (i + 1 === c.line ? '> ' : '  ') + ln + '\n'; if (i + 1 === c.line) s.className = 'hit'; tc.appendChild(s); });
+  $('term').hidden = false; ended = false;
+}
+function closeTerm() { termOpen = false; $('term').hidden = true; }
+async function submit(kind: 'exploit' | 'fix', el: HTMLInputElement) {
+  const v = await api({ action: 'submit', round_id: round, kind, payload: el.value, name: myName });
+  $('tr').textContent = (v.ok ? 'OK: ' : 'No: ') + (v.reason || v.error) + (v.complete ? ` Round complete. +${v.points} pts, rank ${v.rank}.` : '');
+}
+$('tx').onclick = closeTerm; $('se').onclick = () => submit('exploit', $('ev') as HTMLInputElement); $('sf').onclick = () => submit('fix', $('fx') as HTMLInputElement);
+function interact() { const p = body.translation(); const d = doors.find((d) => Math.hypot(d.pos.x - p.x, d.pos.z - p.z) < 3.2); if (d) openTerm(d.id); }
+
+/* ---- leaderboard (read-only via RLS) ---- */
+async function refreshBoard() {
+  const { data } = await sb.from('ss_progress').select('display_name,points,completed_at').not('completed_at', 'is', null).order('points', { ascending: false }).limit(8);
+  const b = $('board'); b.textContent = ''; (data || []).forEach((r: any) => { const d = document.createElement('div'); const a = document.createElement('span'), p = document.createElement('span'); a.textContent = r.display_name; p.textContent = String(r.points); d.append(a, p); b.appendChild(d); });
+}
+
+/* ---- loop ---- */
+function resize() { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+const clock = new THREE.Clock(); const prompt = $('prompt');
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!termOpen) {
+    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 7 : 4;
+    const dir = new THREE.Vector3(s, 0, -f).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); if (dir.lengthSq() > 1) dir.normalize();
+    vy -= 20 * dt; const want = { x: dir.x * sp * dt, y: vy * dt, z: dir.z * sp * dt };
+    kcc.computeColliderMovement(col, want); const m = kcc.computedMovement(); if (kcc.computedGrounded()) vy = 0;
+    const p = body.translation(); body.setNextKinematicTranslation({ x: p.x + m.x, y: p.y + m.y, z: p.z + m.z }); world.step();
+    if (dir.lengthSq() > 0.01) me.rotation.y = Math.atan2(dir.x, dir.z);
+  }
+  const p = body.translation(); me.position.set(p.x, p.y - 0.85, p.z);
+  const cd = 6; cam.position.set(p.x + Math.sin(yaw) * cd * Math.cos(pitch), p.y + 1 + Math.sin(pitch) * cd, p.z + Math.cos(yaw) * cd * Math.cos(pitch)); cam.lookAt(p.x, p.y + 0.8, p.z);
+  core.rotation.y += dt * 0.6;
+  const near = doors.find((d) => Math.hypot(d.pos.x - p.x, d.pos.z - p.z) < 3.2); prompt.hidden = !near || termOpen; if (near) prompt.textContent = `[E] ${ROOMS[near.id].label}`;
+  const now = performance.now(); others.forEach((o, k) => { o.g.position.x += (o.x - o.g.position.x) * 0.2; o.g.position.z += (o.z - o.g.position.z) * 0.2; o.g.rotation.y = o.ry; if (now - o.t > 4000) { scene.remove(o.g); others.delete(k); } });
+  renderer.render(scene, cam); requestAnimationFrame(frame);
+}
+(window as any).__swarm = { get pos() { return body.translation(); }, doors, openTerm, others };
+try { const u = await signIn(); myId = u.id; myName = u.name; $('who').textContent = 'SENTINEL SWARM  |  ' + myName; startLobby(); refreshBoard(); setInterval(refreshBoard, 8000); }
+catch { $('who').textContent = 'SENTINEL SWARM  |  offline (sign-in failed)'; }
+frame();

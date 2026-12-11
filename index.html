@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sentinel Swarm</title>
+<link rel="stylesheet" href="/src/style.css"></head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div id="who"></div><div id="prompt" hidden></div><div id="toast" hidden></div><div id="board"></div></div>
+<div id="term" hidden>
+  <div class="bar"><b id="tt"></b><span id="tv"></span><button id="tx" aria-label="Close">x</button></div>
+  <p id="tp"></p>
+  <pre id="tc"></pre>
+  <label>1. Exploit evidence <input id="ev" maxlength="200" autocomplete="off" placeholder="paste what you found"></label>
+  <button id="se">Submit exploit</button>
+  <label>2. One-line fix for the highlighted line <input id="fx" maxlength="400" autocomplete="off" placeholder="replacement line"></label>
+  <button id="sf">Submit fix</button>
+  <div id="tr"></div><small id="th"></small>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body></html>
