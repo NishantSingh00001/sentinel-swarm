@@ -27,7 +27,8 @@ CURL = {}
 for s, sg in (('L', 1), ('R', -1)):
     idx, pky = BN[f'metacarpal_2_{s}'].head_local, BN[f'metacarpal_5_{s}'].head_local; lat = (pky - idx).normalized()
     for fn in range(1, 6):
-        for ph, ang in (('p', 14), ('m', 24), ('d', 16)) if fn > 1 else (('p', 10), ('d', 10)):
+        G = {2: (12, 20, 12), 3: (18, 28, 16), 4: (26, 36, 22), 5: (32, 42, 26)}  # relaxed hand: curl grows index to little finger
+        for ph, ang in zip(('p', 'm', 'd'), G[fn]) if fn > 1 else (('p', 6), ('d', 8)):
             n = f'phalanx_{fn}_{ph}_{s}'
             if n not in BN: continue
             d = (BN[n].tail_local - BN[n].head_local).normalized(); th = math.radians(ang)
