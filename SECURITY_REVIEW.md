@@ -15,3 +15,6 @@ Known limits (honest list):
 - Rank assignment is count-then-update, not a single atomic statement. Two simultaneous finishers could both read the same rank. The winner column is still written with `is null`, so only one winner is recorded.
 - Exploit evidence for four of the five rooms depends on sandbox apps that are not built yet (see README status).
 - Realtime lobby channel is private, but any signed-in player can broadcast to it. Movement is cosmetic and never trusted for scoring.
+
+## Warden self-scan
+`node /home/claude/warden/bin/warden.js .` reports one finding: `src/core/rooms.ts` contains `localStorage.getItem('isPro')`. That is the deliberately vulnerable Phantom Premium sample, stored as a string. It is expected, not a real flaw.
