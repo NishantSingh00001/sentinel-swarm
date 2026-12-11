@@ -59,11 +59,11 @@ try {
   scene.add(hub);
 } catch { /* blockout stays */ }
 /* ---- backdrop: four art panels on a cylinder around the hub (Blender-upscaled, see tools/blender/upscale_bg.py) ---- */
-{ const R = 64, H = (R * Math.PI / 2) * 941 / 1672, tl = new THREE.TextureLoader();
+{ const R = 64, H = (R * Math.PI / 2) * 941 / 1672 * 1.3, tl = new THREE.TextureLoader();
   ['hangar', 'cityops', 'industrial', 'alien'].forEach((n, i) => {
     const t = tl.load(`/bg/${n}.jpg`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     const g = new THREE.CylinderGeometry(R, R, H, 24, 1, true, i * Math.PI / 2 + Math.PI / 4, Math.PI / 2);
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, toneMapped: false })); m.position.y = H * 0.5 - 4.2; scene.add(m); }); }
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, toneMapped: false })); m.position.y = H * 0.5 - 7; scene.add(m); }); }
 const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.1, 1), new THREE.MeshStandardMaterial({ color: 0x35e0ff, emissive: 0x35e0ff, emissiveIntensity: 0.8, wireframe: true })); core.position.y = 2.2; scene.add(core);
 
 /* ---- player: Rapier kinematic character controller; simple capsule avatar ---- */
