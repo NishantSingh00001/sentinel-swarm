@@ -13,7 +13,7 @@ const PRESETS: Record<string, { pr: number; shadow: boolean }> = { low: { pr: 0.
 const preset = PRESETS[new URLSearchParams(location.search).get('q') || 'medium'] || PRESETS.medium;
 renderer.setPixelRatio(Math.min(devicePixelRatio, preset.pr)); renderer.shadowMap.enabled = preset.shadow;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070b12); scene.fog = new THREE.Fog(0x070b12, 40, 140);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070b12); scene.fog = new THREE.FogExp2(0x0a1220, 0.011);
 const cam = new THREE.PerspectiveCamera(65, 1, 0.1, 220);
 
 const ROOMS: Record<string, { label: string; color: number }> = {
@@ -52,7 +52,7 @@ ROOM_IDS.forEach((id, i) => {
 });
 try { // modelled hall from tools/blender/build_env.py (walls, windows, ceiling ring lights, workstations, racks, props)
   const envm = (await new GLTFLoader().loadAsync('/models/env.glb')).scene;
-  envm.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.receiveShadow = true; const mt = m.material as THREE.MeshStandardMaterial; if (mt.emissiveMap || mt.emissiveIntensity > 0) { mt.toneMapped = false; } if (mt.name.startsWith('view')) { mt.fog = false; } });
+  envm.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.receiveShadow = true; const mt = m.material as THREE.MeshStandardMaterial; if (mt.emissiveMap || mt.emissiveIntensity > 0) { mt.toneMapped = false; } if (mt.name.startsWith('view')) { mt.fog = false; } if (mt.name.startsWith('shaft')) { mt.blending = THREE.AdditiveBlending; mt.depthWrite = false; mt.transparent = true; mt.toneMapped = false; m.renderOrder = 5; } });
   scene.add(envm);
   const rl = (c: number, r: number, y: number, i: number) => { const l = new THREE.PointLight(c, i, 40, 1.6); l.position.set(0, y, 0); scene.add(l); };
   rl(0xcfeaff, 0, 12, 260); rl(0xff8a2a, 0, 6, 90);
@@ -79,7 +79,7 @@ const mkPlayer = (c: number) => { if (!haveModel) return { g: mkAvatar(c), op: n
 const meP = mkPlayer(0xffffff); const me = meP.g; scene.add(me);
 const snd = new Sound(); const wake = () => snd.start(doors.map((d, i) => ({ pos: d.pos, freq: 55 * Math.pow(1.26, i) })));
 addEventListener('pointerdown', wake, { once: true }); addEventListener('keydown', wake, { once: true });
-const keys: Record<string, boolean> = {}; let yaw = 0, pitch = 0.35, vy = 0, termOpen = false, grounded = true, land = 0; const vel = { x: 0, z: 0 };
+const keys: Record<string, boolean> = {}; let yaw = 0, pitch = 0.35, vy = 0, termOpen = false, grounded = true, land = 0, coyote = 0, jumpBuf = 0, spacePrev = false; const vel = { x: 0, z: 0 };
 addEventListener('keydown', (e) => { if (termOpen && e.key !== 'Escape') return; keys[e.code] = true; if (e.code === 'KeyE') interact(); if (e.code === 'KeyM') toast(snd.toggle() ? 'Sound off' : 'Sound on'); if (e.key === 'Escape') closeTerm(); });
 addEventListener('keyup', (e) => (keys[e.code] = false));
 canvas.addEventListener('click', () => { if (!termOpen) canvas.requestPointerLock?.(); });
@@ -136,7 +136,8 @@ function frame() {
   if (!termOpen) {
     const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 5.0 : keys.ControlLeft ? 1.7 : 3.6;
     const dir = new THREE.Vector3(s, 0, -f).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); if (dir.lengthSq() > 1) dir.normalize();
-    if (keys.Space && grounded) { vy = 4.2; grounded = false; meP.op?.jump(); }   // real jump: 0.9 m apex, 0.86 s air time
+    if (keys.Space && !spacePrev) jumpBuf = 0.12; spacePrev = !!keys.Space; jumpBuf -= dt; coyote = grounded ? 0.1 : coyote - dt;   // jump buffering and coyote time
+    if (jumpBuf > 0 && coyote > 0) { vy = 4.2; grounded = false; coyote = 0; jumpBuf = 0; meP.op?.jump(); }   // real jump: 0.9 m apex, 0.86 s air time
     vy -= 9.81 * dt;
     const ax = (grounded ? 22 : 3) * dt, tx = dir.x * sp, tz = dir.z * sp; const dvx = tx - vel.x, dvz = tz - vel.z, dl = Math.hypot(dvx, dvz);   // finite acceleration, momentum in the air
     if (dl > 1e-6) { const k = Math.min(1, ax / dl); vel.x += dvx * k; vel.z += dvz * k; }

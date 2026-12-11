@@ -22,6 +22,7 @@ export class Operator {
     m.traverse((o) => { if ((o as THREE.Bone).isBone) this.bones[o.name] = o; const me = o as THREE.Mesh; if (me.isMesh && me.morphTargetDictionary) this.meshes.push(me); });
     this.mixer = new THREE.AnimationMixer(m);
     for (const c of clips) { const n = c.name.replace(/\.\d+$/, ''); if (n !== 'Idle') continue; const act = this.mixer.clipAction(c); act.play(); this.a[n] = act; }
+    for (const n in this.bones) this.rest[n] = this.bones[n].quaternion.clone();
     this.gait = new Gait(m, this.bones, (this.root as THREE.Object3D));
   }
   private gait!: Gait; private prevS = 0; private landT = 9; private lastVy = 0; private wasGrounded = true;
@@ -33,9 +34,22 @@ export class Operator {
     this.wasGrounded = grounded; this.lastVy = vy; this.landT += dt; if (grounded) this.airborne = false;
     this.mixer.update(dt);
     this.gait.pose(dt, { speed, acc, grounded, vy, landT: this.landT, landDur: 0.35, impact: this.impact });
-    this.muscles(dt, grounded);
+    this.limits(); this.muscles(dt, grounded);
   }
-  private impact = 0;
+  private impact = 0; private st = { y: 0, v: 0 }; private lastHy = 0; private rest: Record<string, THREE.Quaternion> = {};
+  /** Joint limits cannot travel in glTF, so they are enforced here: a bone may not rotate further from its rest orientation than the human range of motion. */
+  private static LIM: Record<string, number> = { tibia: 2.5, radius: 2.5, femur: 2.2, humerus: 3.0, talus: 0.9, clavicle: 0.6, frontal: 1.1 };
+  private limits() {
+    for (const n in this.bones) { const k = n.replace(/_[LR]$/, ''), lim = Operator.LIM[k]; if (lim === undefined || n === k) continue; const b = this.bones[n]; const r = (this.rest[n] ??= b.quaternion.clone());
+      const rel = r.clone().invert().multiply(b.quaternion); if (rel.w < 0) { rel.x = -rel.x; rel.y = -rel.y; rel.z = -rel.z; rel.w = -rel.w; } const ang = 2 * Math.acos(Math.min(1, rel.w));
+      if (ang > lim) { const id = new THREE.Quaternion(); b.quaternion.copy(r).multiply(id.slerp(rel, lim / ang)); } }
+  }
+  /** Soft tissue: a damped spring driven by the pelvis's vertical acceleration; chest, belly and glutes overshoot and settle like real tissue. */
+  private tissue(dt: number): number {
+    const hy = this.gait.hipHeight; const acc = (hy - 2 * this.lastHy + (this.lastHy2 ?? hy)) / Math.max(dt * dt, 1e-4); this.lastHy2 = this.lastHy; this.lastHy = hy;
+    const s = this.st, input = Math.max(-40, Math.min(40, acc)) * 0.012; s.v += (-170 * s.y - 9 * s.v - input * 170) * dt; s.y += s.v * dt; s.y = Math.max(-0.5, Math.min(0.5, s.y)); return s.y;
+  }
+  private lastHy2: number | undefined;
   /** Muscle activation from joint mechanics (flexion angles, load, speed) drives the muscle morph targets; smoothed like real activation. */
   private ang(n: string) { const b = this.bones[n]; return b ? 2 * Math.acos(Math.min(1, Math.abs(b.quaternion.w))) : 0; }
   private muscles(dt: number, grounded: boolean) {
@@ -46,6 +60,7 @@ export class Operator {
       t['m_biceps_' + s] = c(elbow * 0.9 + 0.1 * v); t['m_triceps_' + s] = c((1 - elbow) * 0.3 + v * 0.4); t['m_quad_' + s] = c((0.25 + knee * 0.75) * load * (0.4 + v * 0.6));
       t['m_hamstring_' + s] = c(knee * 0.7 + v * 0.3); t['m_calf_' + s] = c(ank * 0.8 + v * 0.4 * load); t['m_deltoid_' + s] = c(arm * 0.8 + v * 0.2); t.m_chest = Math.max(t.m_chest, arm * 0.5);
     }
+    const jig = this.tissue(dt); t.m_chest = c(t.m_chest + jig); t.m_core = c(t.m_core + jig * 0.8); t.m_glute = c(t.m_glute - jig * 0.9);
     const k = Math.min(1, 14 * dt);
     for (const n in t) { const a = (this.act[n] ??= 0); this.act[n] = a + (t[n] - a) * k; }
     for (const me of this.meshes) for (const n in this.act) { const i = me.morphTargetDictionary![n]; if (i !== undefined) me.morphTargetInfluences![i] = this.act[n]; }
@@ -64,6 +79,7 @@ class Gait {
   private Q0: Record<string, THREE.Quaternion> = {}; private P0: Record<string, THREE.Vector3> = {}; private want: Record<string, THREE.Quaternion> = {};
   private order: string[] = []; private mq = new THREE.Quaternion(); private mInv = new THREE.Matrix4();
   private S = { ph: 0, s: 0, gw: 0, air: 0, lean: 0, hipY: 0, sway: 0, t: 0, crouch: 0 };
+  get hipHeight() { return this.S.hipY; }
   private leg: { sd: string; i: number; hip: THREE.Vector3; a: number; b: number; dirT: THREE.Vector3; dirS: THREE.Vector3; ay: number; lx: number }[] = [];
   private LONG = ''; private rootPos = new THREE.Vector3(); private rootLocal = new THREE.Vector3(); private Lt = 0;
   constructor(private m: THREE.Object3D, private b: Record<string, THREE.Object3D>, _r: THREE.Object3D) {

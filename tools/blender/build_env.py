@@ -90,6 +90,18 @@ cyl('ceiling', 29, 0.4, DARK, P(0, 0, WH), 64)
 torus('ring_big', 7.0, 0.22, WHITE, P(0, 0, WH - 0.4), 96, 8); torus('ring_mid', 11.5, 0.12, CYAN, P(0, 0, WH - 0.35), 96, 6); torus('ring_out', 18.0, 0.12, ORANGE, P(0, 0, WH - 0.35), 96, 6)
 for i in range(12):
     a = math.tau * i / 12; c = at(14, a); box(f'beam{i}', (0.5, 28, 0.7), STEEL, V((c.x, c.y, WH - 0.55)), face_center(c.x, c.y) + math.pi / 2 * 0 + (math.atan2(c.y, c.x) - math.atan2(c.y, c.x)) + 0, 0.05)
+# ---- volumetric light shafts: additive translucent cones/prisms (the cheap stand-in for volumetric fog)
+def shaft_mat(name, col, a):
+    m = bpy.data.materials.new(name); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (0, 0, 0, 1)
+    b.inputs['Emission Color'].default_value = (*col, 1); b.inputs['Emission Strength'].default_value = 1.0; b.inputs['Alpha'].default_value = a; m.blend_method = 'BLEND'; return m
+SH_W, SH_C, SH_O = shaft_mat('shaft_white', (0.75, 0.9, 1.0), 0.035), shaft_mat('shaft_cyan', (0.2, 0.8, 1.0), 0.03), shaft_mat('shaft_orange', (1.0, 0.5, 0.15), 0.03)
+for i in range(16):                                           # ceiling ring: cones falling to the floor
+    a = math.tau * i / 16; c = at(7.0, a); cyl(f'shaft_r{i}', 1.3, WH - 0.5, SH_W, V((c.x, c.y, (WH - 0.5) / 2)), 10, 0.15).rotation_euler = (0, 0, 0)
+for i in range(0, 8, 2):                                      # window shafts: slanted prisms from each opening to the floor
+    a = math.radians(22.5 + 45 * i); c = at(RW - 1.0, a); d = at(RW - 11.0, a)
+    for k in (-4, 0, 4):
+        t = V((-math.sin(a) * -1, 0, 0)) if False else V((math.sin(a) * k * 0.9, math.cos(a) * k * 0.9, 0))
+        mid = V(((c.x + d.x) / 2 + t.x, (c.y + d.y) / 2 + t.y, 5.0)); o = box(f'shaft_w{i}_{k}', (1.6, 13.0, 0.2), SH_C if i % 4 == 0 else SH_O, mid, face_center(c.x, c.y)); o.rotation_euler[0] = -0.6
 # ---- props between r=21..25 on the solid walls and window sills
 def desk(a, r=23.0):
     c = at(r, a); rz = face_center(c.x, c.y); R_ = V((math.cos(rz), math.sin(rz), 0)); F = V((-math.sin(rz), math.cos(rz), 0))
