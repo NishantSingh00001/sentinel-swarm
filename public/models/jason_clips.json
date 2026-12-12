@@ -3,13 +3,13 @@
   "duration": 1.1666666666666667,
   "speed": 1.1656589399127992,
   "frames": 36,
-  "closure_error_rad": 0.4534531193467964
+  "closure_error_rad": 0.4530126692723608
  },
  "Run": {
   "duration": 0.8,
   "speed": 2.9023138371979553,
   "frames": 25,
-  "closure_error_rad": 0.9818310210703384
+  "closure_error_rad": 0.9814536950056072
  },
  "Jump": {
   "duration": 1.866666666666667,
