@@ -53,7 +53,7 @@ export class Operator {
   /** Muscle activation from joint mechanics (flexion angles, load, speed) drives the muscle morph targets; smoothed like real activation. */
   private ang(n: string) { const b = this.bones[n]; return b ? 2 * Math.acos(Math.min(1, Math.abs(b.quaternion.w))) : 0; }
   private muscles(dt: number, grounded: boolean) {
-    const v = Math.min(1, this.speed / 5.0), load = grounded ? 1 : 0.35, c = (x: number) => Math.max(0, Math.min(1, x));
+    const v = Math.min(1, this.speed / 8.0), load = grounded ? 1 : 0.35, c = (x: number) => Math.max(0, Math.min(1, x));
     const t: Record<string, number> = { m_glute: c(0.15 + v * 0.7 + (this.airborne ? 0.4 : 0)), m_core: c(0.2 + v * 0.7), m_back: c(0.2 + v * 0.6), m_chest: 0 };
     for (const s of ['L', 'R']) {
       const elbow = c(this.ang('radius_' + s) / 2.4), knee = c(this.ang('tibia_' + s) / 1.8), ank = c(this.ang('talus_' + s) / 0.8), arm = c(this.ang('humerus_' + s) / 1.1);
