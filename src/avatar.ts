@@ -72,7 +72,7 @@ export class Operator {
 /** Procedural gait, ported from the Quorum break-room walker. Gait phase advances with distance travelled so the planted foot moves back at exactly
  *  body speed (no sliding); legs are two-bone IK onto the floor; the pelvis height follows from leg reach; the torso leans with acceleration and speed with hips and
  *  shoulders counter-rotating; arms swing opposite the legs. It writes world-space deltas from the rest pose onto the driver bones of the 206-bone skeleton. */
-const CFG = { strideBase: 1.5, strideGain: 0.30, dutyBase: 0.64, dutyGain: 0.045, liftBase: 0.03, liftGain: 0.02, leanAccel: 0.012, leanSpeed: 0.022, leanMax: 0.4, hipsRate: 16, blendRate: 10 };
+const CFG = { strideBase: 1.4, strideGain: 0.2, dutyBase: 0.64, dutyGain: 0.05, liftBase: 0.03, liftGain: 0.02, leanAccel: 0.005, leanSpeed: 0.012, leanMax: 0.28, hipsRate: 16, blendRate: 10 };
 const sat = (x: number, a: number, b: number) => Math.max(0, Math.min(1, (x - a) / (b - a))), sm = (t: number) => t * t * (3 - 2 * t), mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 interface GaitState { speed: number; acc: number; grounded: boolean; vy: number; landT: number; landDur: number; impact: number }
@@ -114,7 +114,7 @@ class Gait {
   pose(dt: number, st: GaitState) {
     const S = this.S, sp = st.speed, k = Math.min(1, dt * CFG.blendRate), air = st.grounded ? 0 : 1;
     S.t += dt; S.s += (sp - S.s) * Math.min(1, dt * 12); S.air += (air - S.air) * Math.min(1, dt * (air ? 14 : 18)); S.gw += (sm(sat(sp, 0.18, 0.9)) - S.gw) * k;
-    const C = CFG.strideBase + CFG.strideGain * S.s, D = Math.min(0.64, Math.max(0.3, CFG.dutyBase - CFG.dutyGain * S.s)), half = D * C / 2;
+    const C = CFG.strideBase + CFG.strideGain * S.s, D = Math.min(0.64, Math.max(0.24, CFG.dutyBase - CFG.dutyGain * S.s)), half = D * C / 2;
     if (st.grounded && sp > 0.15) S.ph = (S.ph + sp * dt / C) % 1;
     const tgt: THREE.Vector3[] = [], pitch: number[] = [], fwd = [0, 0], P0h = this.P0.sacrum.y;
     for (const lg of this.leg) {
@@ -131,7 +131,7 @@ class Gait {
     S.crouch += (lt - S.crouch) * Math.min(1, dt * (lt > S.crouch ? 22 : 9));
     let hy = 9; for (const lg of this.leg) { const t = tgt[lg.i], hz = Math.hypot(t.x - lg.hip.x, t.z - lg.hip.z); hy = Math.min(hy, t.y + Math.sqrt(Math.max(0.0004, (0.975 * this.Lt) ** 2 - hz * hz)) + (lg.hip.y - P0h)); }
     const bob = Math.cos(S.ph * Math.PI * 4) * 0.012 * S.gw * Math.min(1, S.s / 3);
-    let target = Math.min(mix(hy, P0h - 0.02, S.air) - S.crouch + bob, P0h + 0.04);
+    let target = Math.min(Math.max(mix(hy, P0h - 0.02, S.air), P0h - 0.09) - S.crouch + bob, P0h + 0.04);   // a runner's pelvis dips a few cm, never a squat
     S.hipY = target < S.hipY ? target : S.hipY + (target - S.hipY) * Math.min(1, dt * CFG.hipsRate);
     const idle = 1 - S.gw, br = Math.sin(S.t * 1.7) * idle; S.sway += (Math.sin(S.t * 0.55) * idle * 0.012 - S.sway) * Math.min(1, dt * 3);
     const lean0 = Math.max(-CFG.leanMax * 0.6, Math.min(CFG.leanMax, CFG.leanAccel * st.acc + CFG.leanSpeed * S.s + S.crouch * 0.6)); S.lean += (lean0 - S.lean) * Math.min(1, dt * 8);
