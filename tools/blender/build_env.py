@@ -164,7 +164,7 @@ for ang in range(0, 360, 90):                                 # soft ceiling pan
 if os.environ.get('SKIP_BAKE') != '1':
     for m_ in bpy.data.materials:                             # the 124 m wide view planes would flood the floor with flat light; dim them while baking, restore after
         if m_.name.startswith(('view', 'scr')): m_.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 0.08
-    bake_light('floor', int(os.environ.get('BAKE_SIZE', '1024')), sc.cycles.samples, 0.85)
+    bake_light('floor', int(os.environ.get('BAKE_SIZE', '1024')), sc.cycles.samples, float(os.environ.get('EMIT', '0.5')))
 for m_ in bpy.data.materials:
     if m_.name.startswith(('view', 'scr')): m_.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 1.0
 for o in [o for o in bpy.data.objects if o.type == 'LIGHT']: bpy.data.objects.remove(o)
