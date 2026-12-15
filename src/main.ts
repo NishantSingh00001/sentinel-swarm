@@ -151,12 +151,12 @@ const clock = new THREE.Clock(); const prompt = $('prompt');
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!termOpen) {
-    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 5.0 : keys.ControlLeft ? 1.7 : 3.6;
+    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), sp = keys.ShiftLeft ? 8.0 : keys.ControlLeft ? 2.0 : 5.0;
     const dir = new THREE.Vector3(s, 0, -f).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); if (dir.lengthSq() > 1) dir.normalize();
     if (keys.Space && !spacePrev) jumpBuf = 0.12; spacePrev = !!keys.Space; jumpBuf -= dt; coyote = grounded ? 0.1 : coyote - dt;   // jump buffering and coyote time
     if (jumpBuf > 0 && coyote > 0) { vy = 4.2; grounded = false; coyote = 0; jumpBuf = 0; meP.op?.jump(); }   // real jump: 0.9 m apex, 0.86 s air time
     vy -= 9.81 * dt;
-    const ax = (grounded ? 22 : 3) * dt, tx = dir.x * sp, tz = dir.z * sp; const dvx = tx - vel.x, dvz = tz - vel.z, dl = Math.hypot(dvx, dvz);   // finite acceleration, momentum in the air
+    const ax = (grounded ? 32 : 4) * dt, tx = dir.x * sp, tz = dir.z * sp; const dvx = tx - vel.x, dvz = tz - vel.z, dl = Math.hypot(dvx, dvz);   // finite acceleration, momentum in the air
     if (dl > 1e-6) { const k = Math.min(1, ax / dl); vel.x += dvx * k; vel.z += dvz * k; }
     const want = { x: vel.x * dt, y: vy * dt, z: vel.z * dt };
     kcc.computeColliderMovement(col, want); const m = kcc.computedMovement(); const was = grounded; grounded = kcc.computedGrounded(); if (grounded && vy < -1) land = Math.min(0.22, -vy * 0.035); if (grounded && vy < 0) vy = 0;
